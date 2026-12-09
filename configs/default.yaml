@@ -1,0 +1,46 @@
+# RetinaVasc default config. Copy this file to try variants (e.g. configs/dinov2.yaml).
+seed: 42
+
+paths:
+  raw_dir: "D:/GItHub projects/retinavasc_data/odir5k"          # where the Kaggle ODIR-5K download is unzipped
+  csv: "D:/GItHub projects/retinavasc_data/odir5k/full_df.csv"  # per-image label file from the Kaggle release
+  image_dir: "D:/GItHub projects/retinavasc_data/odir5k/preprocessed_images"
+  processed_dir: data/processed
+  output_dir: outputs
+
+data:
+  label: H              # ODIR column: H = hypertension (patient-level label)
+  image_size: 224
+  val_frac: 0.15
+  test_frac: 0.15       # splits are grouped by patient ID to avoid left/right-eye leakage
+
+quality:
+  enabled: true
+  min_sharpness: 30.0   # variance of Laplacian on the green channel
+  min_brightness: 20.0
+  max_brightness: 235.0
+  min_fundus_fraction: 0.25
+
+model:
+  # Any timm model name. Good options:
+  #   efficientnet_b0                     -> same family as Prasad et al. 2024 (fast baseline)
+  #   vit_base_patch14_dinov2.lvd142m     -> DINOv2 foundation features
+  #   retfound                            -> loads RETFound weights from model.retfound_weights
+  backbone: efficientnet_b0
+  pretrained: true
+  retfound_weights: null   # path to a downloaded RETFound .pth file
+  dropout: 0.2
+  freeze_backbone: false
+
+train:
+  epochs: 10
+  batch_size: 32
+  lr: 3.0e-4
+  weight_decay: 1.0e-4
+  num_workers: 4
+  device: auto           # auto | cuda | mps | cpu
+  pos_weight: auto       # auto = n_neg / n_pos, handles class imbalance
+
+fusion:
+  tabular_features: [age, sex_male, vessel_density, fractal_dim, tortuosity, mean_vessel_width]
+  hidden_dim: 128

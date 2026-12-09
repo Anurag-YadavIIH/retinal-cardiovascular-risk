@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Data and outputs (never commit patient images or derived CSVs).
+# Anchored to the repo root so src/retinavasc/data/ (code) stays tracked.
+/data/
+/outputs/
+*.pt
+*.pth
+*.ckpt
+
+# Local tooling
+.claude/sessions/
+.github/modernize/
+setup_phase1.ps1
+
+# Editor: keep shared VS Code config only
+.vscode/*
+!.vscode/launch.json
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Secrets
+.env
+kaggle.json
+
+# OS
+.DS_Store
+Thumbs.db

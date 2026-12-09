@@ -1,0 +1,51 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Make dummy data (no download needed)",
+      "type": "debugpy", "request": "launch",
+      "program": "${workspaceFolder}/scripts/make_dummy_data.py",
+      "console": "integratedTerminal", "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Prepare ODIR-5K",
+      "type": "debugpy", "request": "launch",
+      "program": "${workspaceFolder}/scripts/prepare_odir.py",
+      "args": ["--config", "configs/default.yaml"],
+      "console": "integratedTerminal", "cwd": "${workspaceFolder}",
+      "env": { "PYTHONPATH": "${workspaceFolder}/src" }
+    },
+    {
+      "name": "Extract vessel biomarkers",
+      "type": "debugpy", "request": "launch",
+      "program": "${workspaceFolder}/scripts/extract_biomarkers.py",
+      "args": ["--config", "configs/default.yaml"],
+      "console": "integratedTerminal", "cwd": "${workspaceFolder}",
+      "env": { "PYTHONPATH": "${workspaceFolder}/src" }
+    },
+    {
+      "name": "Train image model",
+      "type": "debugpy", "request": "launch",
+      "program": "${workspaceFolder}/scripts/train.py",
+      "args": ["--config", "configs/default.yaml"],
+      "console": "integratedTerminal", "cwd": "${workspaceFolder}",
+      "env": { "PYTHONPATH": "${workspaceFolder}/src" }
+    },
+    {
+      "name": "Train biomarker baseline",
+      "type": "debugpy", "request": "launch",
+      "program": "${workspaceFolder}/scripts/train_tabular.py",
+      "args": ["--config", "configs/default.yaml"],
+      "console": "integratedTerminal", "cwd": "${workspaceFolder}",
+      "env": { "PYTHONPATH": "${workspaceFolder}/src" }
+    },
+    {
+      "name": "Gradio demo",
+      "type": "debugpy", "request": "launch",
+      "program": "${workspaceFolder}/scripts/run_demo.py",
+      "args": ["--config", "configs/default.yaml"],
+      "console": "integratedTerminal", "cwd": "${workspaceFolder}",
+      "env": { "PYTHONPATH": "${workspaceFolder}/src" }
+    }
+  ]
+}
