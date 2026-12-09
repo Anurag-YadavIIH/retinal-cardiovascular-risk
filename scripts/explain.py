@@ -169,6 +169,25 @@ def template_analysis(att, cams, label, out_dir):
                "corr_with_mean_TP_map_median": float(np.median(corr[m]))} for g, m in groups.items() if m.any()}
     res["note"] = ("Spearman correlation of each image's Grad-CAM with the average true-positive map. "
                    "High values for false positives too = a fixed spatial habit, not image-specific evidence.")
+    # Left vs right eye: the eyes are mirror images, so attention that follows anatomy should
+    # mirror between them; attention fixed in the image frame (camera, eyelid) should not.
+    if "eye" in att.columns:
+        eye = att["eye"].to_numpy()
+        lm, rm = hi & (eye == "left"), hi & (eye == "right")
+        if lm.sum() >= 3 and rm.sum() >= 3:
+            L, R = stack[lm].mean(0), stack[rm].mean(0)
+            direct = float(spearmanr(L.ravel()[::7], R.ravel()[::7]).statistic)
+            mirrored = float(spearmanr(L.ravel()[::7], R[:, ::-1].ravel()[::7]).statistic)
+            res["left_vs_right_scored_ge_0.5"] = {
+                "n_left": int(lm.sum()), "n_right": int(rm.sum()),
+                "corr_same_position": direct, "corr_mirrored": mirrored,
+                "note": ("mirrored > same_position: attention follows anatomy; same_position > mirrored: fixed "
+                         "image position. Training used horizontal-flip augmentation, which pushes maps towards "
+                         "symmetry, so small differences are not meaningful.")}
+            means[f"scored>=0.5, left eyes"] = L
+            groups[f"scored>=0.5, left eyes"] = lm
+            means[f"scored>=0.5, right eyes"] = R
+            groups[f"scored>=0.5, right eyes"] = rm
     (out_dir / "template.json").write_text(json.dumps(res, indent=2))
     fig, axes = plt.subplots(1, len(means), figsize=(3.2 * len(means), 3.4))
     for ax, (g, m) in zip(np.atleast_1d(axes), means.items()):
@@ -255,8 +274,8 @@ def main():
 
     # 1 + 2. attention
     att, cams = run_attention(model, te, cfg, device, loader_kw)
-    att = pd.concat([te[["image_path", "patient_id", label, "prob"]], eye_keywords(te).rename("eye_keywords"), att],
-                    axis=1)
+    keep = [c for c in ["image_path", "patient_id", label, "prob", "eye"] if c in te.columns]
+    att = pd.concat([te[keep], eye_keywords(te).rename("eye_keywords"), att], axis=1)
     att.to_csv(out_dir / "attention.csv", index=False)
     cols = ["outside_fov_share", "vessels_share", "vessels_area", "vessels_enrichment",
             "disc_share", "disc_area", "disc_enrichment"]
@@ -283,8 +302,12 @@ def main():
     print("(H- maps are mostly noise: a confidently negative image has little evidence for the positive class.)")
     print("\nSimilarity to the average true-positive map (Spearman; high for false positives = fixed spatial habit)")
     for g, r in tmpl.items():
-        if isinstance(r, dict):
+        if isinstance(r, dict) and "n" in r:
             print(f"  {g:36s} mean {r['corr_with_mean_TP_map_mean']:.2f}  median {r['corr_with_mean_TP_map_median']:.2f}  n={r['n']}")
+    lr = tmpl.get("left_vs_right_scored_ge_0.5")
+    if lr:
+        print(f"Left vs right eyes (scored>=0.5, n={lr['n_left']}/{lr['n_right']}): same position {lr['corr_same_position']:.2f}, "
+              f"mirrored {lr['corr_mirrored']:.2f}  (mirrored higher = follows anatomy; same higher = fixed image position)")
 
     # 3. sanity check
     sanity = run_sanity(model, te, cfg, device, loader_kw, cams, min(args.n_sanity, len(te)))

@@ -167,6 +167,11 @@ def occlude(rgb: np.ndarray, variant: str, seed: int = 0) -> np.ndarray:
     random spot inside the retina, away from the disc."""
     if variant == "original":
         return rgb
+    if variant.startswith("vessels_fade_"):
+        # Dose-response: blend towards the vessel-inpainted image. Fade 0.5 = vessels at half contrast.
+        a = float(variant.rsplit("_", 1)[1])
+        full = occlude(rgb, "vessels", seed)
+        return np.clip(rgb.astype(np.float32) * (1 - a) + full.astype(np.float32) * a, 0, 255).astype(np.uint8)
     h, w = rgb.shape[:2]
     fov = fundus_mask(rgb)
     if variant in ("vessels", "vessels_control"):

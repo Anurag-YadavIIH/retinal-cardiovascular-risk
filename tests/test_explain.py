@@ -41,6 +41,9 @@ def test_occlusion_variants_keep_shape():
         out = occlude(img, v, seed=1)
         assert out.shape == img.shape and out.dtype == np.uint8
     assert np.abs(occlude(img, "vessels").astype(int) - img).sum() > 0
+    half = np.abs(occlude(img, "vessels_fade_0.5").astype(int) - img).sum()
+    full = np.abs(occlude(img, "vessels").astype(int) - img).sum()
+    assert 0.3 * full < half < 0.7 * full
 
 
 def test_batch_gradcam_and_randomized_copy():
