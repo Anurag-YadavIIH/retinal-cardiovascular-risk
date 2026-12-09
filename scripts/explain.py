@@ -12,6 +12,11 @@ Runs four analyses on the test split and writes them to outputs/<run>/explain/:
   3. sanity.json           Spearman correlation between heatmaps from the trained
                            model and from a copy with its top layers randomised.
                            Low correlation = the maps reflect what was learned.
+  2b. mean_cam.png        Average heatmap for true positives, for high-scored
+      template.json        negatives, and overall; plus how closely each image's
+                           map matches the average positive map. If most maps match
+                           it closely, the model is using a fixed location rather than
+                           image-specific findings.
   4. occlusion.json        Test AUROC after inpainting the vessels, the disc, and
                            matched control regions. A drop for vessels/disc that is
                            larger than for the controls = the model is sensitive to
@@ -24,6 +29,10 @@ Runs four analyses on the test split and writes them to outputs/<run>/explain/:
 Usage:
   python scripts/explain.py --checkpoint outputs/efficientnet_b0_image_H/best.pt
   options: --skip-occlusion, --n-sanity 100, --limit N (debug on N test images)
+  --dose-only: skip everything else and run the vessel dose-response test (fade vessels
+  25/50/75/100%). If mean p for H- rises steadily with the fade, the model reads vessel
+  visibility (as in arteriolar attenuation); if nothing happens until the vessels are fully
+  gone, the full-occlusion effect was the image looking unnatural.
 """
 import argparse
 import json
@@ -127,10 +136,10 @@ def run_sanity(model, te, cfg, device, loader_kw, cams, n):
             "note": "correlation between trained-model and top-layer-randomised Grad-CAM; near 0 is good"}
 
 
-def run_occlusion(model, te, cfg, device, loader_kw, label):
+def run_occlusion(model, te, cfg, device, loader_kw, label, variants=OCCLUSIONS):
     pids = te["patient_id"].to_numpy()
     probs, out = {}, {}
-    for variant in ("original", *OCCLUSIONS):
+    for variant in ("original", *variants):
         dl = DataLoader(OccludedTestSet(te, cfg.data.image_size, label, variant), shuffle=False, **loader_kw)
         y, p = predict(model, dl, device)
         probs[variant] = p
@@ -141,6 +150,36 @@ def run_occlusion(model, te, cfg, device, loader_kw, label):
             d, lo, hi, pr = paired_auroc_diff(y, p, probs["original"], pids)
             out[variant].update({"auroc_change": d, "change_95ci": [lo, hi], "share_resamples_auroc_down": 1 - pr})
     return out, probs
+
+
+def template_analysis(att, cams, label, out_dir):
+    """Average maps per group, and per-image correlation with the mean true-positive map."""
+    idx = att.index.to_numpy()
+    stack = np.stack([cams[i].astype(np.float32) for i in idx])
+    hi = att["prob"].to_numpy() >= 0.5
+    y = att[label].to_numpy() == 1
+    groups = {"true positives (H+, scored>=0.5)": hi & y, "false positives (H-, scored>=0.5)": hi & ~y,
+              "all H+": y, "all images": np.ones(len(idx), bool)}
+    means = {g: stack[m].mean(0) for g, m in groups.items() if m.any()}
+    tmpl = means.get("true positives (H+, scored>=0.5)", means["all H+"] if "all H+" in means else stack.mean(0))
+    t = tmpl.ravel()[::7]
+    corr = np.array([spearmanr(c.ravel()[::7], t).statistic for c in stack])
+    corr = np.nan_to_num(corr)
+    res = {g: {"n": int(m.sum()), "corr_with_mean_TP_map_mean": float(corr[m].mean()),
+               "corr_with_mean_TP_map_median": float(np.median(corr[m]))} for g, m in groups.items() if m.any()}
+    res["note"] = ("Spearman correlation of each image's Grad-CAM with the average true-positive map. "
+                   "High values for false positives too = a fixed spatial habit, not image-specific evidence.")
+    (out_dir / "template.json").write_text(json.dumps(res, indent=2))
+    fig, axes = plt.subplots(1, len(means), figsize=(3.2 * len(means), 3.4))
+    for ax, (g, m) in zip(np.atleast_1d(axes), means.items()):
+        ax.imshow(m, cmap="jet", vmin=0, vmax=max(float(m.max()), 1e-6))
+        ax.set_title(f"{g}\nn={int(groups[g].sum())}", fontsize=8)
+        ax.axis("off")
+    fig.suptitle("Average Grad-CAM in the model's 224x224 input frame", fontsize=9)
+    fig.tight_layout()
+    fig.savefig(out_dir / "mean_cam.png", dpi=130)
+    plt.close(fig)
+    return res
 
 
 def example_grid(te, att, cams, cfg, out_png, n_per=4):
@@ -181,6 +220,7 @@ def main():
     ap.add_argument("--skip-occlusion", action="store_true")
     ap.add_argument("--n-sanity", type=int, default=100)
     ap.add_argument("--limit", type=int, default=None, help="debug: only the first N test images")
+    ap.add_argument("--dose-only", action="store_true", help="only run the vessel fade dose-response test")
     args = ap.parse_args()
     cfg = load_config(args.config)
     label = cfg.data.label
@@ -199,6 +239,20 @@ def main():
     nw = cfg.train.num_workers
     loader_kw = dict(batch_size=16, num_workers=nw, persistent_workers=nw > 0)
 
+    if args.dose_only:
+        levels = ("vessels_fade_0.25", "vessels_fade_0.5", "vessels_fade_0.75", "vessels")
+        occ, _ = run_occlusion(model, te, cfg, device, loader_kw, label, variants=levels)
+        (out_dir / "occlusion_dose.json").write_text(json.dumps(occ, indent=2))
+        print(f"\nVessel dose-response ({len(te)} test images; fade vessels towards the inpainted image)")
+        print(f"{'fade':8s} {'AUROC':>6s} {'change vs original (95% CI)':>30s} {'mean p, H+':>10s} {'mean p, H-':>10s}")
+        names = {"original": "0%", "vessels_fade_0.25": "25%", "vessels_fade_0.5": "50%",
+                 "vessels_fade_0.75": "75%", "vessels": "100%"}
+        for k, r in occ.items():
+            ch = f"{r['auroc_change']:+.3f} [{r['change_95ci'][0]:+.3f}, {r['change_95ci'][1]:+.3f}]" if "auroc_change" in r else ""
+            print(f"{names[k]:8s} {r['auroc']:6.3f} {ch:>30s} {r['mean_prob_pos']:10.3f} {r['mean_prob_neg']:10.3f}")
+        print(f"\nSaved {out_dir / 'occlusion_dose.json'}")
+        return
+
     # 1 + 2. attention
     att, cams = run_attention(model, te, cfg, device, loader_kw)
     att = pd.concat([te[["image_path", "patient_id", label, "prob"]], eye_keywords(te).rename("eye_keywords"), att],
@@ -214,6 +268,7 @@ def main():
     summary["note"] = "H- maps are mostly noise (little evidence for the positive class); interpret H+ and scored>=0.5"
     (out_dir / "attention.json").write_text(json.dumps(summary, indent=2))
     example_grid(te, att, cams, cfg, out_dir / "gradcam_examples.png")
+    tmpl = template_analysis(att, cams, label, out_dir)
 
     print(f"\nGrad-CAM attention over {len(att)} test images (enrichment 1.0 = chance)")
     print(f"{'':11s} {'outside retina':>14s} {'vessel share':>12s} {'vessel area':>11s} {'vessel enr':>10s} "
@@ -226,6 +281,10 @@ def main():
               f"{s['vessels_enrichment']:10.2f} {s['disc_share']:10.3f} {s['disc_area']:9.3f} {s['disc_enrichment']:8.2f}"
               f"   n={s['n']}")
     print("(H- maps are mostly noise: a confidently negative image has little evidence for the positive class.)")
+    print("\nSimilarity to the average true-positive map (Spearman; high for false positives = fixed spatial habit)")
+    for g, r in tmpl.items():
+        if isinstance(r, dict):
+            print(f"  {g:36s} mean {r['corr_with_mean_TP_map_mean']:.2f}  median {r['corr_with_mean_TP_map_median']:.2f}  n={r['n']}")
 
     # 3. sanity check
     sanity = run_sanity(model, te, cfg, device, loader_kw, cams, min(args.n_sanity, len(te)))
