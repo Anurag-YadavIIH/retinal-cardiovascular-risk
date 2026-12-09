@@ -16,24 +16,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.metrics import roc_auc_score
 
 from retinavasc.config import load_config
-from retinavasc.metrics import evaluate_predictions
-
-
-def paired_diff(y, p_model, p_base, groups, n=2000, seed=0):
-    rng = np.random.default_rng(seed)
-    uniq, inv = np.unique(groups, return_inverse=True)
-    members = [np.flatnonzero(inv == g) for g in range(len(uniq))]
-    d = []
-    for _ in range(n):
-        idx = np.concatenate([members[g] for g in rng.integers(0, len(uniq), len(uniq))])
-        if y[idx].min() == y[idx].max():
-            continue
-        d.append(roc_auc_score(y[idx], p_model[idx]) - roc_auc_score(y[idx], p_base[idx]))
-    d = np.asarray(d)
-    return float(d.mean()), float(np.percentile(d, 2.5)), float(np.percentile(d, 97.5)), float((d <= 0).mean())
+from retinavasc.metrics import evaluate_predictions, paired_auroc_diff as paired_diff
 
 
 def main():

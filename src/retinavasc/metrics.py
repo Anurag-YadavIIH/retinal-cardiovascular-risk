@@ -68,3 +68,20 @@ def evaluate_predictions(patient_ids, y_true, y_prob, ci: bool = True) -> dict:
         res["patient_auroc"] = float(roc_auc_score(py, pp))
         res["n_pos_patients"] = int(py.sum())
     return res
+
+
+def paired_auroc_diff(y_true, p_model, p_base, groups, n: int = 2000, seed: int = 0):
+    """AUROC(model) - AUROC(base) on the SAME images, with a patient-level paired bootstrap.
+    Returns (mean difference, 2.5th pct, 97.5th pct, share of resamples with difference <= 0)."""
+    rng = np.random.default_rng(seed)
+    y_true, p_model, p_base = np.asarray(y_true), np.asarray(p_model), np.asarray(p_base)
+    uniq, inv = np.unique(np.asarray(groups), return_inverse=True)
+    members = [np.flatnonzero(inv == g) for g in range(len(uniq))]
+    d = []
+    for _ in range(n):
+        idx = np.concatenate([members[g] for g in rng.integers(0, len(uniq), len(uniq))])
+        if y_true[idx].min() == y_true[idx].max():
+            continue
+        d.append(roc_auc_score(y_true[idx], p_model[idx]) - roc_auc_score(y_true[idx], p_base[idx]))
+    d = np.asarray(d)
+    return float(d.mean()), float(np.percentile(d, 2.5)), float(np.percentile(d, 97.5)), float((d <= 0).mean())
