@@ -66,3 +66,39 @@ def test_featureless_image_gives_nan_biomarkers():
     cv2.circle(img, (200, 200), 180, (190, 80, 40), -1)  # retina disc, no vessels
     bio = vessel_biomarkers(img)
     assert math.isnan(bio["vessel_density"]) and math.isnan(bio["fractal_dim"])
+
+
+def test_automorph_merge_on_stem_and_disc_normalisation(tmp_path):
+    import pandas as pd
+    from retinavasc.biomarkers.automorph import load_automorph_features, merge_with_metadata
+
+    csv = tmp_path / "Macular_Features.csv"
+    pd.DataFrame({
+        "Name": ["0_left.png", "0_right.png", "5_left.png"],
+        "Disc_height": [100, 120, ""], "Disc_width": [100, 80, ""],
+        "CRAE_Knudtson_zone_b": [150.0, 140.0, ""],
+        "CRVE_Knudtson_zone_b": [200.0, 210.0, ""],
+        "AVR_Knudtson_zone_b": [0.75, 0.6667, ""],
+        "Cup_height": [30, 30, ""],
+    }).to_csv(csv, index=False)
+    am = load_automorph_features(csv)
+    meta = pd.DataFrame({"filename": ["0_left.jpg", "0_right.jpg", "5_left.jpg", "9_left.jpg"], "H": [1, 1, 0, 0]})
+    out = merge_with_metadata(meta, am)
+    assert out.loc[0, "am_AVR_Knudtson_zone_b"] == 0.75           # .png matched .jpg
+    assert abs(out.loc[0, "am_CRAE_Knudtson_zone_b_per_disc"] - 1.5) < 1e-9
+    assert abs(out.loc[1, "am_CRVE_Knudtson_zone_b_per_disc"] - 2.1) < 1e-9
+    assert math.isnan(out.loc[2, "am_AVR_Knudtson_zone_b"])        # blank -> NaN
+    assert math.isnan(out.loc[3, "am_AVR_Knudtson_zone_b"])        # not in AutoMorph
+    assert "am_Cup_height" not in out.columns
+    assert len(out) == 4
+
+
+def test_automorph_merge_fails_loudly_when_nothing_matches(tmp_path):
+    import pandas as pd
+    import pytest
+    from retinavasc.biomarkers.automorph import load_automorph_features, merge_with_metadata
+
+    csv = tmp_path / "m.csv"
+    pd.DataFrame({"Name": ["x.png"], "AVR_Knudtson_zone_b": [0.7]}).to_csv(csv, index=False)
+    with pytest.raises(ValueError):
+        merge_with_metadata(pd.DataFrame({"filename": ["0_left.jpg"]}), load_automorph_features(csv))
