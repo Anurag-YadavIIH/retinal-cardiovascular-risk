@@ -5,8 +5,8 @@ paths:
   raw_dir: data/raw/dummy          # where the Kaggle ODIR-5K download is unzipped
   csv: data/raw/dummy/full_df.csv  # per-image label file from the Kaggle release
   image_dir: data/raw/dummy/preprocessed_images
-  processed_dir: data/processed
-  output_dir: outputs
+  processed_dir: data/processed_dummy   # kept apart so the smoke test never overwrites real results
+  output_dir: outputs/dummy
 
 data:
   label: H              # ODIR column: H = hypertension (patient-level label)

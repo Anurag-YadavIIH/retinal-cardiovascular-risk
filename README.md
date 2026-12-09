@@ -1,82 +1,161 @@
-# RetinaVasc
+# RetinaVasc: cardiovascular risk from retinal images
 
-Estimating cardiovascular risk factors (starting with **hypertension**) from retinal fundus photographs, by combining interpretable **vessel biomarkers** with a fine-tuned **image model**.
+An open, reproducible study of whether retinal photographs carry signs of hypertension, using public data, honest baselines and measured explanations.
 
-> Research and learning project. It estimates a risk-factor pattern; it is **not** a diagnostic tool.
+> **Not a diagnostic tool.** This is a research and portfolio project. It has not been clinically validated and must not be used to make decisions about anyone's health.
 
-Builds on Prasad et al., 2024, *Diagnostics* 14(9):928 (vessel biomarkers + EfficientNet-B0 on private data). This project uses public data, adds a quality gate, a biomarker baseline, foundation-model backbones (DINOv2 / RETFound), fusion, explainability and a demo.
+## At a glance
 
-```
-fundus image ─► quality gate ─┬─► vessel biomarkers (density, fractal dim, tortuosity, width; CRAE/CRVE/AVR via AutoMorph) ─┐
-                              └─► CNN / ViT backbone (EfficientNet-B0, DINOv2, RETFound) ────────────────────────────────┴─► fusion head ─► risk score
-                                                                                                    Grad-CAM + SHAP ◄──┘          └─► Gradio demo
-```
+- **What:** a pipeline that scores retinal fundus photographs for hypertensive retinopathy, using classical vessel measurements, a fine-tuned image model (EfficientNet-B0), and a fusion of the two.
+- **Question:** can the retina show cardiovascular risk factors, and does a deep model add anything beyond age, sex and simple vessel measurements?
+- **Result:** the image model reaches a test AUROC of 0.843 [95% CI 0.727, 0.936] against 0.509 for an age and sex baseline on the same patients. Models built on vessel measurements reach 0.63 to 0.65 in 5-fold cross-validation. Fusing them with the image model did not measurably help.
+- **How:** patient-grouped splits (both eyes of a person stay together), confidence intervals from a patient-level bootstrap, paired comparisons on identical test patients, and explanations that are tested rather than only shown.
+- **Built with:** Python, PyTorch, timm, scikit-learn, OpenCV, SHAP, Grad-CAM, pytest.
 
-## Quick start (5 minutes, no download)
+**Summary.** I re-implemented the approach of Prasad et al. (2024), who combined retinal vessel measurements with an EfficientNet-B0 classifier on private data, using the public ODIR-5K dataset instead (6,304 images from 3,330 patients after a quality check). The image model clearly outperforms both an age and sex baseline and a vessel-measurement model. Explainability tests show its predictions depend on learned features, that removing vessels changes its scores in a graded way, and that it does not rely on the optic disc. The main caveat is the label: in ODIR, "hypertension" means hypertensive retinopathy visible in the image, not a blood pressure reading, so these results show the model detects visible retinal damage, not that it predicts blood pressure.
+
+## In plain words
+
+Doctors can see small blood vessels directly when they photograph the back of the eye. Long-term high blood pressure can narrow and damage those vessels, which is called hypertensive retinopathy. I trained computer models to spot it in eye photographs and checked them against a simple baseline that only knows a person's age and sex. The image model does much better than that baseline. I also tested where the model looks and what happens when parts of the image are hidden. It is a study of what is possible on public data, not a medical device.
+
+## Results
+
+All models are scored on the same held-out test set: 905 images from 476 patients, of whom 15 have the condition. AUROC measures how well a model ranks positive cases above negative ones: 0.5 is a coin flip, 1.0 is perfect. Brackets show 95% confidence intervals from resampling patients (both eyes together).
+
+| Model | Inputs | Test AUROC [95% CI] | Patient-level AUROC | Gain over age and sex, paired [95% CI] | 5-fold CV AUROC [95% CI] |
+| --- | --- | --- | --- | --- | --- |
+| age_sex_only | age, sex | 0.509 [0.358, 0.671] | 0.513 | (baseline) | 0.550 [0.492, 0.609] |
+| biomarkers_only | 4 vessel measurements | 0.681 [0.546, 0.824] | 0.696 | +0.176 [-0.060, +0.398] | 0.626 [0.573, 0.678] |
+| logreg | vessels + age, sex | 0.663 [0.530, 0.790] | 0.691 | +0.156 [-0.008, +0.312] | 0.636 [0.587, 0.686] |
+| gboost | vessels + age, sex | 0.644 [0.553, 0.736] | 0.626 | +0.138 [-0.063, +0.327] | 0.651 [0.610, 0.692] |
+| **Image model** | fundus photo (EfficientNet-B0) | **0.843 [0.727, 0.936]** | **0.869** | **+0.338 [+0.129, +0.535]** | not run |
+| **Fusion** | photo + vessels + age, sex | **0.857 [0.771, 0.935]** | **0.902** | **+0.351 [+0.187, +0.518]** | not run |
+
+How to read this:
+
+- **The image model beats the vessel models** on the same patients: +0.200 [+0.077, +0.300] over gboost. Against biomarkers_only the gain is +0.162 [-0.006, +0.319], likely real but not conclusive with 15 positive patients.
+- **Fusion and the image model are tied:** +0.013 [-0.067, +0.105]. The four classical vessel measurements add little to what the image model already sees.
+- **Vessel measurements carry some signal.** With only 15 positive test patients the holdout intervals are wide, so cross-validation over all 103 positive patients is the steadier estimate for the tabular models. There, gboost gains +0.101 [+0.035, +0.165] over age and sex, and logreg +0.085 [+0.023, +0.146].
+- **Age does not explain the result.** Positive patients are slightly younger than the rest (56.1 vs 57.9 years), and the age and sex baseline is close to chance.
+- **It is not just a diabetes detector.** The image model's AUROC is 0.78 among diabetic eyes, 0.90 among non-diabetic eyes, and 0.87 after excluding every image with another named disease.
+
+![SHAP summary for the gradient boosting model](docs/figures/shap.png)
+*Which inputs push the vessel model's score up or down. Lower fractal dimension (less complex branching) and higher tortuosity (twistier vessels) push the score up, as does male sex.*
+
+## Explainability
+
+Heatmaps are easy to show and easy to over-read, so I tested them over all 905 test images ([scripts/explain.py](scripts/explain.py)).
+
+- **The heatmaps reflect learning.** Grad-CAM maps from the trained model barely correlate with maps from a model with randomised top layers (Spearman 0.09). A heatmap that survived randomisation would mean nothing.
+- **Attention does not favour vessels or the optic disc.** For positive images, the share of attention falling on vessels is 0.71 times what their area would predict, and on the disc 0.60 times. The model attends a band across the lower central retina.
+- **Hiding vessels changes scores, in a graded way.** Inpainting the vessels lowers AUROC from 0.843 to 0.764 (change -0.081 [-0.153, -0.017]). Inpainting the same number of pixels elsewhere changes nothing (+0.003 [-0.008, +0.018]). Fading vessels by 25, 50, 75 and 100% lowers AUROC step by step (0.836, 0.820, 0.791, 0.764).
+- **The drop comes from healthy eyes looking worse.** As vessels fade, the average score of negative images rises from 0.20 to 0.49. Fainter vessels count as evidence for the condition, which is consistent with arteriolar narrowing. Fading dims arteries and veins alike, so this cannot show the model reads the artery to vein ratio specifically.
+- **The optic disc is not used.** Inpainting it changes AUROC by -0.001 [-0.019, +0.014].
+- **It detects what the label describes.** 29 of 30 positive test images have "hypertensive retinopathy" in that eye's own diagnostic notes; the one that does not scored 0.00.
+
+![Average Grad-CAM heatmaps](docs/figures/mean_cam.png)
+*Average heatmaps in the model's input frame. True positives concentrate in a compact zone below the centre; false positives share it but more diffusely.*
+
+## Relation to Prasad et al. 2024
+
+Prasad et al. (2024, *Diagnostics* 14(9):928) used 529 subjects with private, optic-disc-centred images. Their pipeline measured vessel calibres by zone, separated arteries from veins, and trained an EfficientNet-B0 classifier, reporting about 86 to 88% accuracy on 66 validation images and 85% for a combined rule.
+
+**What I reproduced:** an EfficientNet-B0 image classifier, classical vessel measurements fed to tabular models, image and measurement fusion, and Grad-CAM.
+
+**What I added:**
+
+- public data, so anyone can rerun it
+- AUROC with confidence intervals instead of accuracy alone, which is misleading when only 3% of images are positive
+- splits grouped by patient, so one person's two eyes never land on both sides
+- an age and sex baseline, and paired tests against it on identical patients
+- 5-fold cross-validation for the tabular models
+- quantitative explainability: attention shares over 905 images, a randomisation sanity check, occlusion with matched controls, and a vessel dose-response test
+
+**Not yet reproduced:** artery and vein separation, and the calibre measures CRAE, CRVE and AVR, which are the paper's key vessel features (planned with AutoMorph). The numbers are not directly comparable: different data, a different label, and a different metric.
+
+## Why you can trust it
+
+Every model goes through one evaluation function ([src/retinavasc/metrics.py](src/retinavasc/metrics.py)), with image-level AUROC, a patient-cluster bootstrap and patient-level AUROC. Model comparisons use a paired bootstrap on the same resampled patients. Splits are stratified and grouped by patient in plain NumPy ([src/retinavasc/data/odir.py](src/retinavasc/data/odir.py)), so they come out identical across scikit-learn versions. The image checkpoint is chosen on validation data only. There are 19 unit tests (`python -m pytest -q`). Training is seeded; rerunning the image model reproduced the same validation scores to four decimals.
+
+## Worth a closer look
+
+- **A leak through missing values.** Gradient boosting learned that "vessel measurements missing" meant "probably not hypertensive", because hazy images (mostly cataract) fail segmentation. Median imputation before fitting removed the shortcut ([scripts/train_tabular.py](scripts/train_tabular.py)).
+- **Vessel segmentation that silently failed.** The first Frangi-filter segmentation kept only about 1% of the retina as vessel on real images. I replaced it with a morphological black-hat on the contrast-enhanced green channel, and images too hazy to segment get no measurements instead of wrong ones ([src/retinavasc/biomarkers/vessels.py](src/retinavasc/biomarkers/vessels.py)).
+- **Occlusion with controls.** Hiding a region always disturbs a model somewhat. Each occlusion is paired with a same-size control region, and the vessel test is repeated at five strengths, so a drop can be attributed to the content rather than to the editing ([src/retinavasc/explain/analysis.py](src/retinavasc/explain/analysis.py)).
+
+## Quick start
+
+Tested on Windows 11 with conda, Python 3.10, PyTorch 2.7.1 with CUDA 11.8, and a 4 GB GTX 1050. A GPU is needed for the image models; the tabular steps run on a CPU.
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate            # Windows: .venv\Scripts\activate
-# Install PyTorch for your machine first: https://pytorch.org/get-started/locally/
+conda create -n retina310 python=3.10
+conda activate retina310
+pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu118
 pip install -r requirements.txt
-pip install -e .                     # makes `import retinavasc` work everywhere
-
-python scripts/make_dummy_data.py                         # 80 synthetic images
-python scripts/prepare_odir.py      --config configs/dummy.yaml
-python scripts/extract_biomarkers.py --config configs/dummy.yaml
-python scripts/train_tabular.py     --config configs/dummy.yaml
-python scripts/train.py             --config configs/dummy.yaml
-pytest
+pip install -e .
+python -m pytest -q                          # 19 tests
 ```
 
-If all of that runs, your environment is good. Then follow **[BUILD_GUIDE.md](BUILD_GUIDE.md)** for the real data and the full build, step by step.
+**Get the data.** Download ODIR-5K from Kaggle (`kaggle datasets download -d andrewmvd/ocular-disease-recognition-odir5k --unzip`) and point `paths:` in [configs/default.yaml](configs/default.yaml) at `full_df.csv` and `preprocessed_images/`.
 
-## Get the real data (ODIR-5K)
+**Run the pipeline:**
 
-1. Create a Kaggle account, then *Settings → API → Create New Token*. Put `kaggle.json` in `~/.kaggle/` (Windows: `C:\Users\<you>\.kaggle\`).
-2. Download and unzip:
-   ```bash
-   kaggle datasets download -d andrewmvd/ocular-disease-recognition-odir5k -p data/raw/odir5k --unzip
-   ```
-3. Check that `data/raw/odir5k/full_df.csv` and `data/raw/odir5k/preprocessed_images/` exist. If the folder layout differs, edit `paths:` in `configs/default.yaml`.
-
-Later datasets: **BRSET** (PhysioNet, needs credentialing + a short course), **UK Biobank** (true CVD outcomes, paid access). See BUILD_GUIDE phase 9.
-
-## Project layout
-
-```
-configs/            default.yaml (real data), dummy.yaml (smoke test)
-data/raw/           downloaded datasets (git-ignored)
-data/processed/     metadata.csv, metadata_biomarkers.csv
-notebooks/          01_explore_odir.ipynb
-outputs/            checkpoints, metrics, plots (git-ignored)
-scripts/            one script per pipeline step (see below)
-src/retinavasc/
-  data/             ODIR loading, patient-grouped splits, PyTorch Dataset
-  preprocessing/    fundus crop/CLAHE, quality gate
-  biomarkers/       classical vessel segmentation + biomarkers, Knudtson CRAE/CRVE/AVR, AutoMorph loader
-  models/           timm backbones (+ RETFound loader), image and fusion classifiers
-  explain/          Grad-CAM, SHAP
-  app/              Gradio demo
-tests/              pytest unit tests
+```bash
+python scripts/prepare_odir.py               # quality check and patient splits
+python scripts/extract_biomarkers.py         # vessel measurements, about 14 min
+python scripts/train_tabular.py --shap       # tabular models, holdout and 5-fold CV
+python scripts/train.py                      # image model, about 13 min on a GTX 1050
+python scripts/train.py --fusion             # fusion model
+python scripts/evaluate.py --checkpoint outputs/efficientnet_b0_image_H/best.pt
+python scripts/evaluate.py --checkpoint outputs/efficientnet_b0_fusion_H/best.pt
+python scripts/compare.py                    # results table, paired against age_sex_only
+python scripts/explain.py --checkpoint outputs/efficientnet_b0_image_H/best.pt   # about 15 min
 ```
 
-| Step | Script | Output |
-|---|---|---|
-| 1 | `scripts/prepare_odir.py` | `data/processed/metadata.csv` |
-| 2 | `scripts/extract_biomarkers.py [--automorph CSV]` | `data/processed/metadata_biomarkers.csv` |
-| 3 | `scripts/train_tabular.py [--shap]` | `outputs/tabular/results.json` |
-| 4 | `scripts/train.py` | `outputs/<run>/best.pt` |
-| 5 | `scripts/train.py --fusion` | `outputs/<run>/best.pt` |
-| 6 | `scripts/evaluate.py --checkpoint ...` | `test_metrics.json`, `test_predictions.csv` |
-| 7 | `scripts/run_demo.py --checkpoint ...` | local web app |
+If CUDA runs out of memory, set `train.batch_size: 16`. On Windows with limited RAM, keep `train.num_workers` at 2 or lower.
 
-## VS Code
+**Smoke test without real data:** `python scripts/make_dummy_data.py`, then run the pipeline with `--config configs/dummy.yaml`. It writes to `data/processed_dummy/` and `outputs/dummy/`, so it never touches real results.
 
-Open the folder (`File → Open Folder`), install the recommended extensions when prompted, and select the `.venv` interpreter (`Ctrl+Shift+P → Python: Select Interpreter`). The *Run and Debug* panel has a launch config for every step; the *Testing* panel runs pytest.
+## Repository map
 
-## Honest limitations
+| Path | What it holds |
+| --- | --- |
+| [configs/](configs/) | `default.yaml` for real data, `dummy.yaml` for the smoke test |
+| [scripts/](scripts/) | one script per pipeline step, from data preparation to explainability |
+| [src/retinavasc/data/](src/retinavasc/data/) | ODIR loading, patient-grouped splits, PyTorch dataset |
+| [src/retinavasc/preprocessing/](src/retinavasc/preprocessing/) | fundus cropping, contrast enhancement, quality check |
+| [src/retinavasc/biomarkers/](src/retinavasc/biomarkers/) | vessel segmentation and measurements, Knudtson calibre formulas, AutoMorph loader |
+| [src/retinavasc/models/](src/retinavasc/models/) | timm backbones, image and fusion classifiers |
+| [src/retinavasc/explain/](src/retinavasc/explain/) | Grad-CAM, SHAP, attention and occlusion analysis |
+| [src/retinavasc/app/](src/retinavasc/app/) | Gradio demo (not yet finished) |
+| [tests/](tests/) | unit tests |
+| [BUILD_GUIDE.md](BUILD_GUIDE.md) | the phase-by-phase build plan |
 
-- ODIR's hypertension label is patient-level and rare (a few percent), so expect modest AUROC. Report AUPRC and confidence intervals, not just accuracy.
-- Age is a strong confounder. Compare against an age+sex-only baseline before claiming the retina adds signal.
-- The built-in vessel segmentation is a classical Frangi baseline. Swap in AutoMorph for real biomarkers (BUILD_GUIDE phase 3).
+Data and model outputs are not in the repository.
+
+## Status and limitations
+
+**Done:** data preparation with a quality check, vessel measurements, tabular models with cross-validation, the EfficientNet-B0 image model, fusion, and quantitative explainability.
+
+**Limitations:**
+
+- **The label is hypertensive retinopathy, not blood pressure.** ODIR's "H" is a diagnosis made by looking at the image. These results show the model detects visible retinal damage. They do not show it can predict blood pressure or hypertension in people without visible signs. A dataset with measured hypertension, such as BRSET, is the right test of that.
+- **Few positive cases.** 103 positive patients in total and 15 in the test set, so confidence intervals are wide.
+- **One dataset, no external validation.** All results come from ODIR-5K.
+- **One training run each.** The image and fusion models were trained once with one seed and selected at different epochs (4 and 10), so the small difference between them is within noise.
+- **Uncalibrated scores.** The outputs are ranking scores, not risk percentages. Negative images average 0.20 and some false positives reach 0.98.
+- **Simple vessel measurements.** The current segmentation does not separate arteries from veins, over-segments heavily diseased retinas and misses fine vessels in dark images.
+- **Lenient quality check.** Some missed positives are poor-quality images (ring artefacts, haze) that passed it.
+
+**Not done yet:** AutoMorph artery and vein calibres (CRAE, CRVE, AVR), DINOv2 and RETFound backbones (code present, not yet evaluated), multi-seed runs, probability calibration, the demo, and external validation on BRSET.
+
+## Data, credits and licence
+
+- **Data:** ODIR-5K, from the Peking University International Competition on Ocular Disease Intelligent Recognition (ODIR-2019), via [Kaggle](https://www.kaggle.com/datasets/andrewmvd/ocular-disease-recognition-odir5k). No images are redistributed here; check the dataset's terms before reuse.
+- **Paper:** Prasad et al. (2024), *Diagnostics* 14(9):928.
+- **Tools:** [timm](https://github.com/huggingface/pytorch-image-models), Grad-CAM (Selvaraju et al., 2017; implemented in this repository), [SHAP](https://github.com/shap/shap), [AutoMorph](https://github.com/rmaphoh/AutoMorph) (planned).
+- **Licence:** MIT, see [LICENSE](LICENSE). This covers the code only; ODIR-5K images are not included and keep their own terms.
+
+## Contact
+
+Anurag Yadav, [github.com/Anurag-YadavIIH](https://github.com/Anurag-YadavIIH)

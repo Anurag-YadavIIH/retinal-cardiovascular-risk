@@ -16,7 +16,6 @@ venv/
 *.ckpt
 
 # Local tooling
-.claude/sessions/
 .github/modernize/
 setup_phase1.ps1
 

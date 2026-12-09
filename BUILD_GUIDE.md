@@ -34,12 +34,12 @@ python scripts/prepare_odir.py       --config configs/dummy.yaml
 python scripts/extract_biomarkers.py --config configs/dummy.yaml
 python scripts/train_tabular.py      --config configs/dummy.yaml
 python scripts/train.py              --config configs/dummy.yaml
-python scripts/evaluate.py           --config configs/dummy.yaml --checkpoint outputs/efficientnet_b0_image_H/best.pt
+python scripts/evaluate.py           --config configs/dummy.yaml --checkpoint outputs/dummy/efficientnet_b0_image_H/best.pt
 ```
 
 Read each script top to bottom while it runs. Use the VS Code debugger (Run and Debug panel) to step through `prepare_odir.py` once.
 
-✅ **Checkpoint:** every command finishes and `outputs/` contains `tabular/results.json` and a `best.pt`.
+✅ **Checkpoint:** every command finishes and `outputs/dummy/` contains `tabular/results.json` and a `best.pt`. (The dummy config writes to `data/processed_dummy/` and `outputs/dummy/`, so real results are never overwritten.)
 
 ---
 
