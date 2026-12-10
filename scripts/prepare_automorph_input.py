@@ -18,6 +18,7 @@ diameter in biomarkers/automorph.py.
 Examples
   pilot:  python scripts/prepare_automorph_input.py --out D:/automorph_pilot --pilot 50
   full:   python scripts/prepare_automorph_input.py --out D:/automorph_full
+  case-control, 2 nights:  ... --out D:/automorph_cc --neg-per-pos 10 --chunks 2
   Kaggle: python scripts/prepare_automorph_input.py --out /kaggle/tmp/am --chunks 4 \\
               --originals "/kaggle/input/ocular-disease-recognition-odir5k/ODIR-5K/ODIR-5K/Training Images"
 """
@@ -31,7 +32,16 @@ import pandas as pd
 from retinavasc.config import load_config
 
 
-def select(df: pd.DataFrame, label: str, pilot: int | None, seed: int) -> pd.DataFrame:
+def select(df: pd.DataFrame, label: str, pilot: int | None, seed: int, neg_per_pos: int | None = None) -> pd.DataFrame:
+    if neg_per_pos:
+        # Case-control subsample: every positive patient plus neg_per_pos random negative
+        # patients each (both eyes). AUROC does not depend on prevalence, so this answers
+        # "do the features separate H+ from H-?" at a fraction of the cost.
+        y_pat = df.groupby("patient_id")[label].max()
+        pos = y_pat.index[y_pat == 1]
+        neg = y_pat.index[y_pat == 0].to_series().sample(n=min(len(y_pat) - len(pos), neg_per_pos * len(pos)),
+                                                         random_state=seed)
+        return df[df["patient_id"].isin(set(pos) | set(neg))]
     if not pilot:
         return df
     # All positive test images first (so the pilot shows calibres for the cases we care about),
@@ -71,6 +81,8 @@ def main():
                     help="folder with ODIR original images (default: <raw_dir>/ODIR-5K/ODIR-5K/Training Images)")
     ap.add_argument("--pilot", type=int, default=None, help="only N images (all H+ test images first)")
     ap.add_argument("--chunks", type=int, default=1, help="split into K chunk folders")
+    ap.add_argument("--neg-per-pos", type=int, default=None,
+                    help="case-control subsample: all H+ patients plus this many H- patients per H+ patient")
     ap.add_argument("--res", type=float, default=0.008, help="placeholder pixel resolution")
     args = ap.parse_args()
     cfg = load_config(args.config)
@@ -83,7 +95,9 @@ def main():
         raise SystemExit(f"Originals folder not found: {originals}. Pass --originals.")
 
     meta = pd.read_csv(Path(cfg.paths.processed_dir) / "metadata.csv")  # quality-gated images only
-    rows = select(meta, label, args.pilot, cfg.seed).reset_index(drop=True)
+    rows = select(meta, label, args.pilot, cfg.seed, args.neg_per_pos).reset_index(drop=True)
+    print(f"Selected {len(rows)} images from {rows['patient_id'].nunique()} patients "
+          f"({int(rows.groupby('patient_id')[label].max().sum())} H+ patients)")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     rows[["filename", "patient_id", "split", label]].to_csv(out / "manifest.csv", index=False)

@@ -27,6 +27,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from retinavasc.config import load_config
+from retinavasc.biomarkers.automorph import CORE_FEATURES, missing_by_label
 from retinavasc.data.odir import patient_folds
 from retinavasc.metrics import evaluate_predictions
 
@@ -51,16 +52,23 @@ def score(df: pd.DataFrame, prob, label: str) -> dict:
 
 
 def build_runs(df: pd.DataFrame, cfg) -> dict:
+    # Classical biomarkers from vessels.py (kept separate from AutoMorph so earlier results stay comparable).
     biomarkers = [c for c in cfg.fusion.tabular_features if c in df.columns and c not in DEMO]
-    biomarkers += [c for c in df.columns if c.startswith("am_")]
     demo = [c for c in DEMO if c in df.columns]
-    return {
+    runs = {
         # Confounder check: does the retina add anything beyond age and sex?
         "age_sex_only": (logreg, demo),
         "biomarkers_only": (logreg, biomarkers),
         "logreg": (logreg, biomarkers + demo),
         "gboost": (gboost, biomarkers + demo),
     }
+    # AutoMorph (Phase 3b): the paper's key features, AVR and disc-normalised CRAE/CRVE in zone B.
+    core = [c for c in CORE_FEATURES if c in df.columns]
+    if core:
+        runs["avr_calibre_only"] = (logreg, core)                    # Prasad et al.'s headline claim, on its own
+        runs["avr_calibre_age_sex"] = (logreg, core + demo)
+        runs["classical_plus_avr"] = (gboost, biomarkers + core + demo)
+    return runs
 
 
 def run_holdout(df, runs, label):
@@ -99,10 +107,10 @@ def run_cv(df, runs, label, k: int, seed: int):
 
 def print_table(title: str, results: dict):
     print(f"\n{title}")
-    print(f"{'model':16s} {'AUROC':>6s} {'95% CI (patient bootstrap)':>27s} {'AUPRC':>6s} {'patient AUROC':>13s}")
+    print(f"{'model':22s} {'AUROC':>6s} {'95% CI (patient bootstrap)':>27s} {'AUPRC':>6s} {'patient AUROC':>13s}")
     for name, r in results.items():
         ci = r.get("auroc_95ci", (float("nan"), float("nan")))
-        print(f"{name:16s} {r['auroc']:6.3f} {f'[{ci[0]:.3f}, {ci[1]:.3f}]':>27s} "
+        print(f"{name:22s} {r['auroc']:6.3f} {f'[{ci[0]:.3f}, {ci[1]:.3f}]':>27s} "
               f"{r['auprc']:6.3f} {r.get('patient_auroc', float('nan')):13.3f}"
               + (f"   folds {r['fold_auroc_mean']:.3f} +/- {r['fold_auroc_sd']:.3f}" if "fold_auroc_mean" in r else ""))
 
@@ -118,6 +126,10 @@ def main():
 
     df = pd.read_csv(Path(cfg.paths.processed_dir) / "metadata_biomarkers.csv").reset_index(drop=True)
     runs = build_runs(df, cfg)
+    miss = missing_by_label(df, label)
+    if len(miss):
+        print("AutoMorph AVR missing, share by label:", miss.round(3).to_dict(),
+              "(a big gap means 'missing' carries label information; models impute first)")
     out_dir = Path(cfg.paths.output_dir) / "tabular"
     out_dir.mkdir(parents=True, exist_ok=True)
 

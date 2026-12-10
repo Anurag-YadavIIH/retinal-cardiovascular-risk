@@ -102,3 +102,29 @@ def test_automorph_merge_fails_loudly_when_nothing_matches(tmp_path):
     pd.DataFrame({"Name": ["x.png"], "AVR_Knudtson_zone_b": [0.7]}).to_csv(csv, index=False)
     with pytest.raises(ValueError):
         merge_with_metadata(pd.DataFrame({"filename": ["0_left.jpg"]}), load_automorph_features(csv))
+
+
+def test_automorph_invalid_avr_and_raw_zone_file(tmp_path):
+    import pandas as pd
+    from retinavasc.biomarkers.automorph import load_automorph_features, merge_with_metadata
+
+    # Raw per-zone file: no _zone_b suffix, -1 means "could not measure".
+    csv = tmp_path / "Macular_Zone_B_Measurement.csv"
+    pd.DataFrame({
+        "Name": ["1_left.png", "2_left.png", "3_left.png", "4_left.png"],
+        "Disc_height": [100, 100, 100, -1], "Disc_width": [100, 100, 100, -1],
+        "CRAE_Knudtson": [150.0, -1, 140.0, -1],
+        "CRVE_Knudtson": [200.0, 190.0, 210.0, -1],
+        "AVR_Knudtson": [0.75, -0.005, -99.02, -1],
+    }).to_csv(csv, index=False)
+    am = load_automorph_features(csv)
+    assert "am_AVR_Knudtson_zone_b" in am.columns                     # suffix added from the file name
+    avr = am.set_index("image_stem")["am_AVR_Knudtson_zone_b"]
+    assert avr["1_left"] == 0.75
+    assert math.isnan(avr["2_left"])                                  # CRAE missing -> AVR invalid
+    assert math.isnan(avr["3_left"])                                  # -99.02 out of range
+    assert math.isnan(am.set_index("image_stem").loc["4_left", "am_disc_diameter"])
+    meta = pd.DataFrame({"filename": [f"{i}_left.jpg" for i in range(1, 6)]})
+    out = merge_with_metadata(meta, am)
+    assert out["am_AVR_Knudtson_zone_b"].notna().sum() == 1
+    assert out["am_CRVE_Knudtson_zone_b_per_disc"].notna().sum() == 3
