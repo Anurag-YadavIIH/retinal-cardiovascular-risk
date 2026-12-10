@@ -1,7 +1,10 @@
 """Step 2: compute baseline vessel biomarkers for every image.
 
 Output: data/processed/metadata_biomarkers.csv
-Optionally merges AutoMorph features:  --automorph path/to/AutoMorph_features.csv
+Optionally merges AutoMorph features:  --automorph file1.csv [file2.csv ...]
+  (several files, e.g. one zone-B CSV per Kaggle chunk, are combined first).
+  --automorph-only: skip the ~14 min classical extraction and add AutoMorph features
+  to the existing metadata_biomarkers.csv (any old am_ columns are replaced).
 """
 import argparse
 from pathlib import Path
@@ -16,12 +19,33 @@ from retinavasc.data.dataset import read_rgb
 from retinavasc.preprocessing.fundus import crop_to_fundus
 
 
+def load_all(paths) -> pd.DataFrame:
+    """Load one or more AutoMorph CSVs (e.g. one per chunk) into one table."""
+    parts = [load_automorph_features(p) for p in paths]
+    am = pd.concat(parts, ignore_index=True).drop_duplicates("image_stem")
+    print(f"AutoMorph files: {len(paths)}, rows: {len(am)}")
+    return am
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/default.yaml")
-    ap.add_argument("--automorph", default=None, help="optional AutoMorph feature CSV to merge")
+    ap.add_argument("--automorph", nargs="+", default=None, help="AutoMorph feature CSV(s) to merge")
+    ap.add_argument("--automorph-only", action="store_true",
+                    help="only (re)merge AutoMorph into the existing metadata_biomarkers.csv")
     args = ap.parse_args()
     cfg = load_config(args.config)
+    out = Path(cfg.paths.processed_dir) / "metadata_biomarkers.csv"
+
+    if args.automorph_only:
+        if not args.automorph:
+            raise SystemExit("--automorph-only needs --automorph <csv> [<csv> ...]")
+        df = pd.read_csv(out)
+        df = df.drop(columns=[c for c in df.columns if c.startswith("am_")])
+        df = merge_with_metadata(df, load_all(args.automorph))
+        df.to_csv(out, index=False)
+        print(f"Saved {out} with {sum(c.startswith('am_') for c in df.columns)} AutoMorph columns")
+        return
 
     meta_path = Path(cfg.paths.processed_dir) / "metadata.csv"
     df = pd.read_csv(meta_path)
@@ -43,10 +67,9 @@ def main():
           f"{df['vessel_contrast'].quantile([.01, .05, .5]).round(1).tolist()}")
 
     if args.automorph:
-        df = merge_with_metadata(df, load_automorph_features(args.automorph))
+        df = merge_with_metadata(df, load_all(args.automorph))
         print("Merged AutoMorph columns:", [c for c in df.columns if c.startswith("am_")])
 
-    out = Path(cfg.paths.processed_dir) / "metadata_biomarkers.csv"
     df.to_csv(out, index=False)
     print(df.groupby(cfg.data.label)[BIOMARKERS].agg(["mean", "std"]).round(4).T)
     print(f"Saved {out}")
