@@ -35,11 +35,15 @@ How to read this:
 
 - **The image model beats the vessel models** on the same patients: +0.200 [+0.077, +0.300] over gboost. Against biomarkers_only the gain is +0.162 [-0.006, +0.319], likely real but not conclusive with 15 positive patients.
 - **Fusion and the image model are tied:** +0.013 [-0.067, +0.105]. The four classical vessel measurements add little to what the image model already sees.
+- **The paper's AND rule loses most positives.** Prasad et al. flag risk only when both the vessel model and the image model say so. With each threshold chosen on the validation split (and the vessel model refit on the training split only), the rule catches 4 of 30 positive test images: sensitivity 0.133 [0.000, 0.312], specificity 0.976 [0.965, 0.987]. Its accuracy of 0.948 looks better than the paper's 85% only because 97% of test images are negative; balanced accuracy is 0.555, against 0.777 for the image model alone at its own threshold. Averaging the two models' ranked scores instead gives AUROC 0.788 [0.681, 0.889], below the image model by -0.056 [-0.103, -0.012]. Requiring the weaker vessel model to agree costs more than it adds ([scripts/compare.py](scripts/compare.py)).
 - **Vessel measurements carry some signal.** With only 15 positive test patients the holdout intervals are wide, so cross-validation over all 103 positive patients is the steadier estimate for the tabular models. There, gboost gains +0.101 [+0.035, +0.165] over age and sex, and logreg +0.085 [+0.023, +0.146].
 - **Artery and vein calibres point the expected way.** On the 741 patients with usable AutoMorph artery and vein measurements (zone B), the artery-to-vein ratio is lower in eyes with hypertensive retinopathy (AUROC 0.626 [0.574, 0.679]). The three calibre features together (the ratio plus artery and vein calibres scaled to disc size) reach 0.635 [0.576, 0.697] in 5-fold cross-validation, +0.131 [+0.041, +0.224] over age and sex. The lower ratio comes from wider veins rather than narrower arteries, unlike Prasad et al.
 - **Age does not explain the result.** Positive patients are slightly younger than the rest (56.1 vs 57.9 years), and the age and sex baseline is close to chance.
 - **It is not just a diabetes detector.** The image model's AUROC is 0.78 among diabetic eyes, 0.90 among non-diabetic eyes, and 0.87 after excluding every image with another named disease.
 - **It transfers to another hospital, as an abnormality detector.** On JSIEC (Joint Shantou International Eye Centre, China; open data), without retraining, the image model separates the 15 images of severe hypertensive retinopathy from the other 985 with AUROC 0.816 [0.732, 0.887] (0.782 [0.690, 0.868] when blurred photos, easy negatives, are left out) and from normal eyes with 0.993 [0.973, 1.000]. Against look-alike diseases (diabetic retinopathy grades 1 to 3, branch and central vein occlusion, massive hard exudates, cotton-wool spots, vessel tortuosity, preretinal haemorrhage) it drops to 0.689 [0.574, 0.805] ([scripts/external_jsiec.py](scripts/external_jsiec.py)). Central vein occlusion scores as high as the true cases and branch vein occlusion close behind. Hypertension is the main systemic risk factor for vein occlusion and both show haemorrhages and vessel damage, so the model appears to respond to hypertension-related vascular damage in general rather than to hypertensive retinopathy specifically.
+
+![ROC curves on the test split](docs/figures/roc_test.png)
+*ROC curves on the 905 test images: the image model and fusion sit well above the vessel model and the age and sex baseline.*
 
 ![SHAP summary for the gradient boosting model](docs/figures/shap.png)
 *Which inputs push the vessel model's score up or down. Lower fractal dimension (less complex branching) and higher tortuosity (twistier vessels) push the score up, as does male sex.*
@@ -54,6 +58,9 @@ Heatmaps are easy to show and easy to over-read, so I tested them over all 905 t
 - **The drop comes from healthy eyes looking worse.** As vessels fade, the average score of negative images rises from 0.20 to 0.49. Fainter vessels count as evidence for the condition, which is consistent with arteriolar narrowing. Fading dims arteries and veins alike, so this cannot show the model reads the artery to vein ratio specifically.
 - **The optic disc is not used.** Inpainting it changes AUROC by -0.001 [-0.019, +0.014].
 - **It detects what the label describes.** 29 of 30 positive test images have "hypertensive retinopathy" in that eye's own diagnostic notes; the one that does not scored 0.00.
+
+![Grad-CAM examples](docs/figures/gradcam_examples.png)
+*Grad-CAM on test images: highest-scored positives (top), highest-scored negatives labelled "normal fundus" (middle) and lowest-scored positives (bottom), each with the model's score and the ODIR diagnostic keywords.*
 
 ![Average Grad-CAM heatmaps](docs/figures/mean_cam.png)
 *Average heatmaps in the model's input frame. True positives concentrate in a compact zone below the centre; false positives share it but more diffusely.*
@@ -73,7 +80,7 @@ Prasad et al. (2024, *Diagnostics* 14(9):928) used 529 subjects with private, op
 - 5-fold cross-validation for the tabular models
 - quantitative explainability: attention shares over 905 images, a randomisation sanity check, occlusion with matched controls, and a vessel dose-response test
 
-**Partly reproduced:** the paper's key vessel features, the artery and vein calibres CRAE, CRVE and AVR, measured here with AutoMorph on a subsample. The lower artery-to-vein ratio in hypertension replicates, but here it comes from wider veins, while the paper found narrower arteries. The numbers are not directly comparable: different data, a different label, and a different metric.
+**Partly reproduced:** the paper's key vessel features, the artery and vein calibres CRAE, CRVE and AVR, measured here with AutoMorph on a subsample. The lower artery-to-vein ratio replicates (in eyes with hypertensive retinopathy here, in people with hypertension in the paper), but it comes from wider veins rather than the narrower arteries the paper found. The numbers are not directly comparable: different data, a different label, and a different metric.
 
 ## Why you can trust it
 
@@ -110,8 +117,10 @@ python scripts/train.py                      # image model, about 13 min on a GT
 python scripts/train.py --fusion             # fusion model
 python scripts/evaluate.py --checkpoint outputs/efficientnet_b0_image_H/best.pt
 python scripts/evaluate.py --checkpoint outputs/efficientnet_b0_fusion_H/best.pt
-python scripts/compare.py                    # results table, paired against age_sex_only
+python scripts/evaluate.py --checkpoint outputs/efficientnet_b0_image_H/best.pt --split val   # for the AND-rule thresholds
+python scripts/compare.py                    # results table, paired against age_sex_only, and the AND rule
 python scripts/explain.py --checkpoint outputs/efficientnet_b0_image_H/best.pt   # about 15 min
+python scripts/make_figures.py               # ROC figure and Grad-CAM figures into docs/figures/
 ```
 
 If CUDA runs out of memory, set `train.batch_size: 16`. On Windows with limited RAM, keep `train.num_workers` at 2 or lower.

@@ -1,4 +1,7 @@
-"""Step 6: evaluate a checkpoint on the held-out test split (with bootstrap CI)."""
+"""Step 6: evaluate a checkpoint on the held-out test split (with bootstrap CI).
+
+--split val scores the validation split instead (writes val_predictions.csv). compare.py
+uses it to pick the AND-rule threshold on val, never on test."""
 import argparse
 import json
 from pathlib import Path
@@ -18,6 +21,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/default.yaml")
     ap.add_argument("--checkpoint", required=True)
+    ap.add_argument("--split", default="test", choices=["test", "val"])
     args = ap.parse_args()
     cfg = load_config(args.config)
     device = get_device(cfg.train.device)
@@ -26,7 +30,7 @@ def main():
 
     fusion = ckpt.get("fusion", False)
     df = pd.read_csv(Path(cfg.paths.processed_dir) / ("metadata_biomarkers.csv" if fusion else "metadata.csv"))
-    te = df[df.split == "test"]
+    te = df[df.split == args.split]
     tab_cols = ckpt.get("tabular_cols")
     stats = tuple(pd.Series(s) for s in ckpt["tabular_stats"]) if ckpt.get("tabular_stats") else None
     ds = FundusDataset(te, label, cfg.data.image_size, tabular_cols=tab_cols, tabular_stats=stats)
@@ -44,9 +48,9 @@ def main():
     res["best_epoch"] = ckpt.get("epoch")
     print(json.dumps(res, indent=2))
     out = Path(args.checkpoint).parent
-    (out / "test_metrics.json").write_text(json.dumps(res, indent=2))
-    te.assign(prob=p).to_csv(out / "test_predictions.csv", index=False)
-    print(f"Saved {out / 'test_metrics.json'}")
+    (out / f"{args.split}_metrics.json").write_text(json.dumps(res, indent=2))
+    te.assign(prob=p).to_csv(out / f"{args.split}_predictions.csv", index=False)
+    print(f"Saved {out / f'{args.split}_metrics.json'} and {args.split}_predictions.csv")
 
 
 if __name__ == "__main__":
