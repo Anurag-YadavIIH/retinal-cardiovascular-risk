@@ -223,7 +223,7 @@ def example_grid(te, att, cams, cfg, out_png, n_per=4):
                                  interpolation=3)  # INTER_AREA
             a_img.imshow(rgb)
             a_cam.imshow(overlay(rgb, cams[i].astype(np.float32)))
-            a_img.set_title(f"{title if c == 0 else ''}\np={p[i]:.2f}  {kw.iloc[i][:28]}", fontsize=7, loc="left")
+            a_img.set_title(f"{title if c == 0 else ''}\np={p[i]:.2f}  {kw.iloc[i].replace('，', ', ')[:28]}", fontsize=7, loc="left")
             a_cam.set_title(f"vessel enr {att.loc[i, 'vessels_enrichment']:.2f}  disc enr "
                             f"{att.loc[i, 'disc_enrichment']:.2f}", fontsize=7)
     fig.suptitle("Grad-CAM (EfficientNet-B0). Enrichment = attention share / area share; 1 = chance", fontsize=9)

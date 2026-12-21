@@ -35,7 +35,7 @@ How to read this:
 
 - **The image model beats the vessel models** on the same patients: +0.200 [+0.077, +0.300] over gboost. Against biomarkers_only the gain is +0.162 [-0.006, +0.319], likely real but not conclusive with 15 positive patients.
 - **Fusion and the image model are tied:** +0.013 [-0.067, +0.105]. The four classical vessel measurements add little to what the image model already sees.
-- **The paper's AND rule loses most positives.** Prasad et al. flag risk only when both the vessel model and the image model say so. With each threshold chosen on the validation split (and the vessel model refit on the training split only), the rule catches 4 of 30 positive test images: sensitivity 0.133 [0.000, 0.312], specificity 0.976 [0.965, 0.987]. Its accuracy of 0.948 looks better than the paper's 85% only because 97% of test images are negative; balanced accuracy is 0.555, against 0.777 for the image model alone at its own threshold. Averaging the two models' ranked scores instead gives AUROC 0.788 [0.681, 0.889], below the image model by -0.056 [-0.103, -0.012]. Requiring the weaker vessel model to agree costs more than it adds ([scripts/compare.py](scripts/compare.py)).
+- **The paper's AND rule loses most positives.** Prasad et al. flag risk only when both the vessel model and the image model say so. With each threshold chosen on the validation split (and the vessel model refit on the training split only), the rule catches 4 of 30 positive test images: sensitivity 0.133 [0.000, 0.312], specificity 0.976 [0.965, 0.987]. Its accuracy of 0.948 looks better than the paper's 85% only because 97% of test images are negative; balanced accuracy is 0.555, against 0.777 for the image model alone at its own threshold. Averaging the two models' ranked scores instead gives AUROC 0.788 [0.681, 0.889], below the image model by -0.056 [-0.103, -0.012]. An AND rule can catch no more positives than the weaker of its two models, and here the vessel model alone catches the same 4 of 30 ([scripts/compare.py](scripts/compare.py)).
 - **Vessel measurements carry some signal.** With only 15 positive test patients the holdout intervals are wide, so cross-validation over all 103 positive patients is the steadier estimate for the tabular models. There, gboost gains +0.101 [+0.035, +0.165] over age and sex, and logreg +0.085 [+0.023, +0.146].
 - **Artery and vein calibres point the expected way.** On the 741 patients with usable AutoMorph artery and vein measurements (zone B), the artery-to-vein ratio is lower in eyes with hypertensive retinopathy (AUROC 0.626 [0.574, 0.679]). The three calibre features together (the ratio plus artery and vein calibres scaled to disc size) reach 0.635 [0.576, 0.697] in 5-fold cross-validation, +0.131 [+0.041, +0.224] over age and sex. The lower ratio comes from wider veins rather than narrower arteries, unlike Prasad et al.
 - **Age does not explain the result.** Positive patients are slightly younger than the rest (56.1 vs 57.9 years), and the age and sex baseline is close to chance.
@@ -84,7 +84,7 @@ Prasad et al. (2024, *Diagnostics* 14(9):928) used 529 subjects with private, op
 
 ## Why you can trust it
 
-Every model goes through one evaluation function ([src/retinavasc/metrics.py](src/retinavasc/metrics.py)), with image-level AUROC, a patient-cluster bootstrap and patient-level AUROC. Model comparisons use a paired bootstrap on the same resampled patients. Splits are stratified and grouped by patient in plain NumPy ([src/retinavasc/data/odir.py](src/retinavasc/data/odir.py)), so they come out identical across scikit-learn versions. The image checkpoint is chosen on validation data only. There are 19 unit tests (`python -m pytest -q`). Training is seeded; rerunning the image model reproduced the same validation scores to four decimals.
+Every model goes through one evaluation function ([src/retinavasc/metrics.py](src/retinavasc/metrics.py)), with image-level AUROC, a patient-cluster bootstrap and patient-level AUROC. Model comparisons use a paired bootstrap on the same resampled patients. Splits are stratified and grouped by patient in plain NumPy ([src/retinavasc/data/odir.py](src/retinavasc/data/odir.py)), so they come out identical across scikit-learn versions. The image checkpoint is chosen on validation data only. There are 25 unit tests (`python -m pytest -q`). Training is seeded; rerunning the image model reproduced the same validation scores to four decimals.
 
 ## Worth a closer look
 
@@ -163,10 +163,10 @@ Data and model outputs are not in the repository.
 
 ## Data, credits and licence
 
-- **Data:** ODIR-5K, from the Peking University International Competition on Ocular Disease Intelligent Recognition (ODIR-2019), via [Kaggle](https://www.kaggle.com/datasets/andrewmvd/ocular-disease-recognition-odir5k). No images are redistributed here; check the dataset's terms before reuse.
+- **Data:** ODIR-5K, from the Peking University International Competition on Ocular Disease Intelligent Recognition (ODIR-2019), via [Kaggle](https://www.kaggle.com/datasets/andrewmvd/ocular-disease-recognition-odir5k). The dataset is not redistributed here; the example figures show a few of its test images, de-identified by the dataset's publishers. ODIR-5K has no stated licence, so check its terms before reuse.
 - **Paper:** Prasad et al. (2024), *Diagnostics* 14(9):928.
 - **Tools:** [timm](https://github.com/huggingface/pytorch-image-models), Grad-CAM (Selvaraju et al., 2017; implemented in this repository), [SHAP](https://github.com/shap/shap), [AutoMorph](https://github.com/rmaphoh/AutoMorph).
-- **Licence:** MIT, see [LICENSE](LICENSE). This covers the code only; ODIR-5K images are not included and keep their own terms.
+- **Licence:** MIT, see [LICENSE](LICENSE). This covers the code only; ODIR-5K is not included (apart from the example images in the figures) and keeps its own terms.
 
 ## Contact
 
