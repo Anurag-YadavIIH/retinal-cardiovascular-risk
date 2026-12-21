@@ -8,8 +8,9 @@ purpose. The ODIR-trained image model is applied WITHOUT retraining:
 Reported:
   * AUROC, positives vs all other images, with a 95% bootstrap CI (no patient IDs in
     JSIEC, so images are resampled; with 15 positives the interval is wide)
-  * AUROC vs normal eyes only, and vs look-alike conditions (DR, vein occlusion, hard
-    exudates, cotton-wool spots, vessel tortuosity), which share signs with HR
+  * AUROC excluding the blurred-fundus classes (easy negatives that score near 0)
+  * AUROC vs normal eyes only, and vs look-alike conditions (DR1-3, BRVO, CRVO, massive
+    hard exudates, cotton-wool spots, vessel tortuosity, preretinal haemorrhage)
   * mean predicted score per class, so it is visible what else the model flags
 Caveat: JSIEC's positives are SEVERE hypertensive retinopathy, more advanced than most
 ODIR H cases, so this is an easier test than ODIR's.
@@ -39,7 +40,11 @@ EXTS = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
 POSITIVE = "11.Severe hypertensive retinopathy"
 NORMAL = "0.0.Normal"
 # Conditions whose signs overlap with hypertensive retinopathy (haemorrhages, exudates, vessel changes).
-LOOKALIKE_KEYS = ["DR", "RVO", "exudate", "Cotton", "tortuosity", "hemorrhage", "haemorrhage"]
+# Explicit class names: an earlier substring match on "DR" also caught "Dragged Disc" and the
+# blurred-fundus classes ("... PDR"), which score near 0 and made this comparison look easier.
+LOOKALIKES = ["0.3.DR1", "1.0.DR2", "1.1.DR3", "2.0.BRVO", "2.1.CRVO", "20.Massive hard exudates",
+              "22.Cotton-wool spots", "23.Vessel tortuosity", "25.Preretinal hemorrhage"]
+BLUR_PREFIX = "29."  # "29.0.Blur fundus without PDR", "29.1.Blur fundus with suspected PDR"
 
 
 def collect(root: Path) -> pd.DataFrame:
@@ -85,9 +90,14 @@ def main():
     df["prob"] = p
 
     res = {"all_vs_severe_hr": auroc_ci(y, p)}
+    nb = df[~df["class"].str.startswith(BLUR_PREFIX)]
+    res["all_excluding_blur"] = auroc_ci(nb["H"].to_numpy(), nb["prob"].to_numpy())
     normal = df[(df["class"] == NORMAL) | (df["H"] == 1)]
     res["vs_normal_only"] = auroc_ci(normal["H"].to_numpy(), normal["prob"].to_numpy())
-    look = df["class"].str.contains("|".join(LOOKALIKE_KEYS), case=False) & (df["H"] == 0)
+    missing = sorted(set(LOOKALIKES) - set(df["class"]))
+    if missing:
+        print(f"[warn] look-alike classes not found: {missing}")
+    look = df["class"].isin(LOOKALIKES) & (df["H"] == 0)
     sub = df[look | (df["H"] == 1)]
     res["vs_lookalikes"] = auroc_ci(sub["H"].to_numpy(), sub["prob"].to_numpy())
     res["lookalike_classes"] = sorted(df.loc[look, "class"].unique().tolist())
@@ -101,7 +111,7 @@ def main():
     (run_dir / "results.json").write_text(json.dumps(res, indent=2, default=float))
 
     print("\nExternal test on JSIEC (model trained on ODIR, not retrained)")
-    for k in ["all_vs_severe_hr", "vs_normal_only", "vs_lookalikes"]:
+    for k in ["all_vs_severe_hr", "all_excluding_blur", "vs_normal_only", "vs_lookalikes"]:
         r = res[k]
         print(f"  {k:18s} AUROC {r['auroc']:.3f} [{r['auroc_95ci'][0]:.3f}, {r['auroc_95ci'][1]:.3f}]"
               f"  ({r['n_pos']} positive of {r['n']})")
