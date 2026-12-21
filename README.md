@@ -139,7 +139,7 @@ Data and model outputs are not in the repository.
 
 **Limitations:**
 
-- **The label is hypertensive retinopathy, not blood pressure.** ODIR's "H" is a diagnosis made by looking at the image. These results show the model detects visible retinal damage. They do not show it can predict blood pressure or hypertension in people without visible signs. A dataset with measured hypertension, such as BRSET, is the right test of that.
+- **The label is hypertensive retinopathy, not blood pressure.** ODIR's "H" is a diagnosis made by looking at the image. These results show the model detects visible retinal damage. They do not show it can predict blood pressure or hypertension in people without visible signs. That needs a dataset with recorded systemic hypertension; the planned open test set is HRDC (CGI 2023 challenge), whose Task 1 labels patients with hypertension.
 - **Few positive cases.** 103 positive patients in total and 15 in the test set, so confidence intervals are wide.
 - **One dataset, no external validation.** All results come from ODIR-5K.
 - **One training run each.** The image and fusion models were trained once with one seed and selected at different epochs (4 and 10), so the small difference between them is within noise.
@@ -147,7 +147,7 @@ Data and model outputs are not in the repository.
 - **Simple vessel measurements.** The current segmentation does not separate arteries from veins, over-segments heavily diseased retinas and misses fine vessels in dark images.
 - **Lenient quality check.** Some missed positives are poor-quality images (ring artefacts, haze) that passed it.
 
-**Not done yet:** AutoMorph artery and vein calibres (CRAE, CRVE, AVR), DINOv2 and RETFound backbones (code present, not yet evaluated), multi-seed runs, probability calibration, the demo, and external validation on BRSET.
+**Not done yet:** AutoMorph artery and vein calibres (CRAE, CRVE, AVR), DINOv2 and RETFound backbones (code present, not yet evaluated), multi-seed runs, probability calibration, the demo, and external validation on open datasets (HRDC for systemic hypertension and hypertensive retinopathy, JSIEC for severe hypertensive retinopathy).
 
 ## Data, credits and licence
 
