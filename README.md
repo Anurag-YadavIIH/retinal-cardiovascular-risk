@@ -36,6 +36,7 @@ How to read this:
 - **The image model beats the vessel models** on the same patients: +0.200 [+0.077, +0.300] over gboost. Against biomarkers_only the gain is +0.162 [-0.006, +0.319], likely real but not conclusive with 15 positive patients.
 - **Fusion and the image model are tied:** +0.013 [-0.067, +0.105]. The four classical vessel measurements add little to what the image model already sees.
 - **Vessel measurements carry some signal.** With only 15 positive test patients the holdout intervals are wide, so cross-validation over all 103 positive patients is the steadier estimate for the tabular models. There, gboost gains +0.101 [+0.035, +0.165] over age and sex, and logreg +0.085 [+0.023, +0.146].
+- **Artery and vein calibres point the expected way.** On the 741 patients with usable AutoMorph artery and vein measurements (zone B), the artery-to-vein ratio is lower in eyes with hypertensive retinopathy (AUROC 0.626 [0.574, 0.679]). The three calibre features together (the ratio plus artery and vein calibres scaled to disc size) reach 0.635 [0.576, 0.697] in 5-fold cross-validation, +0.131 [+0.041, +0.224] over age and sex. The lower ratio comes from wider veins rather than narrower arteries, unlike Prasad et al.
 - **Age does not explain the result.** Positive patients are slightly younger than the rest (56.1 vs 57.9 years), and the age and sex baseline is close to chance.
 - **It is not just a diabetes detector.** The image model's AUROC is 0.78 among diabetic eyes, 0.90 among non-diabetic eyes, and 0.87 after excluding every image with another named disease.
 - **It transfers to another hospital, as an abnormality detector.** On JSIEC (Joint Shantou International Eye Centre, China; open data), without retraining, the image model separates the 15 images of severe hypertensive retinopathy from the other 985 with AUROC 0.816 [0.732, 0.887] (0.782 [0.690, 0.868] when blurred photos, easy negatives, are left out) and from normal eyes with 0.993 [0.973, 1.000]. Against look-alike diseases (diabetic retinopathy grades 1 to 3, branch and central vein occlusion, massive hard exudates, cotton-wool spots, vessel tortuosity, preretinal haemorrhage) it drops to 0.689 [0.574, 0.805] ([scripts/external_jsiec.py](scripts/external_jsiec.py)). Central vein occlusion scores as high as the true cases and branch vein occlusion close behind. Hypertension is the main systemic risk factor for vein occlusion and both show haemorrhages and vessel damage, so the model appears to respond to hypertension-related vascular damage in general rather than to hypertensive retinopathy specifically.
@@ -136,7 +137,7 @@ Data and model outputs are not in the repository.
 
 ## Status and limitations
 
-**Done:** external test on JSIEC, data preparation with a quality check, vessel measurements, tabular models with cross-validation, the EfficientNet-B0 image model, fusion, and quantitative explainability.
+**Done:** AutoMorph artery and vein calibres (CRAE, CRVE, AVR, zone B), external test on JSIEC, data preparation with a quality check, vessel measurements, tabular models with cross-validation, the EfficientNet-B0 image model, fusion, and quantitative explainability.
 
 **Limitations:**
 
@@ -147,8 +148,9 @@ Data and model outputs are not in the repository.
 - **Uncalibrated scores.** The outputs are ranking scores, not risk percentages. Negative images average 0.20 and some false positives reach 0.98.
 - **Simple vessel measurements.** The current segmentation does not separate arteries from veins, over-segments heavily diseased retinas and misses fine vessels in dark images.
 - **Lenient quality check.** Some missed positives are poor-quality images (ring artefacts, haze) that passed it.
+- **AutoMorph on a subsample.** AutoMorph was run on a case-control subsample (all positive patients plus 10 negatives per positive), and its quality filter passed positive images more often than negative ones (89% vs 71%). The calibre results therefore come from complete cases only.
 
-**Not done yet:** AutoMorph artery and vein calibres (CRAE, CRVE, AVR), DINOv2 and RETFound backbones (code present, not yet evaluated), multi-seed runs, probability calibration, the demo, and external validation with a systemic hypertension label (HRDC, open data).
+**Not done yet:** DINOv2 and RETFound backbones (code present, not yet evaluated), multi-seed runs, probability calibration, the demo, and external validation with a systemic hypertension label (HRDC, open data).
 
 ## Data, credits and licence
 
