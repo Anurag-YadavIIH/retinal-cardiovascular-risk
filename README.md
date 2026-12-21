@@ -84,7 +84,7 @@ Prasad et al. (2024, *Diagnostics* 14(9):928) used 529 subjects with private, op
 
 ## Why you can trust it
 
-Every model goes through one evaluation function ([src/retinavasc/metrics.py](src/retinavasc/metrics.py)), with image-level AUROC, a patient-cluster bootstrap and patient-level AUROC. Model comparisons use a paired bootstrap on the same resampled patients. Splits are stratified and grouped by patient in plain NumPy ([src/retinavasc/data/odir.py](src/retinavasc/data/odir.py)), so they come out identical across scikit-learn versions. The image checkpoint is chosen on validation data only. There are 25 unit tests (`python -m pytest -q`). Training is seeded; rerunning the image model reproduced the same validation scores to four decimals.
+Every model goes through one evaluation function ([src/retinavasc/metrics.py](src/retinavasc/metrics.py)), with image-level AUROC, a patient-cluster bootstrap and patient-level AUROC. Model comparisons use a paired bootstrap on the same resampled patients. Splits are stratified and grouped by patient in plain NumPy ([src/retinavasc/data/odir.py](src/retinavasc/data/odir.py)), so they come out identical across scikit-learn versions. The image checkpoint is chosen on validation data only. There are 28 unit tests (`python -m pytest -q`). Training is seeded; rerunning the image model reproduced the same validation scores to four decimals.
 
 ## Worth a closer look
 
@@ -146,7 +146,7 @@ Data and model outputs are not in the repository.
 
 ## Status and limitations
 
-**Done:** AutoMorph artery and vein calibres (CRAE, CRVE, AVR, zone B), external test on JSIEC, data preparation with a quality check, vessel measurements, tabular models with cross-validation, the EfficientNet-B0 image model, fusion, and quantitative explainability.
+**Done:** AutoMorph artery and vein calibres (CRAE, CRVE, AVR, zone B), external test on JSIEC, data preparation with a quality check, vessel measurements, tabular models with cross-validation, the EfficientNet-B0 image model, fusion, quantitative explainability, the paper's AND-rule baseline, and probability calibration.
 
 **Limitations:**
 
@@ -154,12 +154,12 @@ Data and model outputs are not in the repository.
 - **Few positive cases.** 103 positive patients in total and 15 in the test set, so confidence intervals are wide.
 - **Limited external validation.** Training and the main results use ODIR-5K. The external test on JSIEC has only 15 positive images, all severe cases (an easier test than ODIR), and JSIEC has no patient IDs, so its confidence intervals resample images.
 - **One training run each.** The image and fusion models were trained once with one seed and selected at different epochs (4 and 10), so the small difference between them is within noise.
-- **Uncalibrated scores.** The outputs are ranking scores, not risk percentages. Negative images average 0.20 and some false positives reach 0.98.
+- **Calibration rests on few positives.** Raw model scores are ranking scores (negative images average 0.20). Platt scaling fitted on validation data ([scripts/calibrate.py](scripts/calibrate.py)) cuts the test Brier score from 0.111 to 0.026 without changing AUROC, but the validation set has only 15 positive patients, and the calibrated probabilities are low for everyone (positive images average 0.17) because only 3% of images are positive. See [docs/figures/calibration_test.png](docs/figures/calibration_test.png).
 - **Simple vessel measurements.** The classical segmentation behind the vessel measurements does not separate arteries from veins (AutoMorph does, but only on the subsample below), over-segments heavily diseased retinas and misses fine vessels in dark images.
 - **Lenient quality check.** Some missed positives are poor-quality images (ring artefacts, haze) that passed it.
 - **AutoMorph on a subsample.** AutoMorph was run on a case-control subsample (all positive patients plus 10 negatives per positive), and its quality filter passed positive images more often than negative ones (89% vs 71%). The calibre results therefore come from complete cases only.
 
-**Not done yet:** DINOv2 and RETFound backbones (code present, not yet evaluated), multi-seed runs, probability calibration, the demo, and external validation with a systemic hypertension label (HRDC, open data).
+**Not done yet:** DINOv2 and RETFound backbones (code present, not yet evaluated), multi-seed runs, the demo, and external validation with a systemic hypertension label (HRDC, open data).
 
 ## Data, credits and licence
 
