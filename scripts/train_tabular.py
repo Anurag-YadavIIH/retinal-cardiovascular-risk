@@ -51,7 +51,7 @@ def score(df: pd.DataFrame, prob, label: str) -> dict:
     return evaluate_predictions(df["patient_id"].to_numpy(), df[label].to_numpy(), prob)
 
 
-def build_runs(df: pd.DataFrame, cfg) -> dict:
+def build_runs(df: pd.DataFrame, cfg, with_automorph: bool = False) -> dict:
     # Classical biomarkers from vessels.py (kept separate from AutoMorph so earlier results stay comparable).
     biomarkers = [c for c in cfg.fusion.tabular_features if c in df.columns and c not in DEMO]
     demo = [c for c in DEMO if c in df.columns]
@@ -63,7 +63,11 @@ def build_runs(df: pd.DataFrame, cfg) -> dict:
         "gboost": (gboost, biomarkers + demo),
     }
     # AutoMorph (Phase 3b): the paper's key features, AVR and disc-normalised CRAE/CRVE in zone B.
-    core = [c for c in CORE_FEATURES if c in df.columns]
+    # Off by default: AutoMorph ran on a case-control subsample, so AVR is missing for ~82% of H-
+    # images but ~33% of H+. After imputation "missing" acts as a proxy for H-, which inflates these
+    # rows (classical_plus_avr reached 0.777 in CV vs gboost 0.651). The valid test is the
+    # complete-case analysis in scripts/analyze_automorph.py.
+    core = [c for c in CORE_FEATURES if c in df.columns] if with_automorph else []
     if core:
         runs["avr_calibre_only"] = (logreg, core)                    # Prasad et al.'s headline claim, on its own
         runs["avr_calibre_age_sex"] = (logreg, core + demo)
@@ -120,16 +124,21 @@ def main():
     ap.add_argument("--config", default="configs/default.yaml")
     ap.add_argument("--shap", action="store_true", help="save a SHAP beeswarm plot")
     ap.add_argument("--cv", type=int, default=5, help="number of CV folds (0 = holdout only)")
+    ap.add_argument("--with-automorph", action="store_true",
+                    help="also fit AutoMorph models on all images (biased by label-dependent missingness; "
+                         "use scripts/analyze_automorph.py for the valid complete-case result)")
     args = ap.parse_args()
     cfg = load_config(args.config)
     label = cfg.data.label
 
     df = pd.read_csv(Path(cfg.paths.processed_dir) / "metadata_biomarkers.csv").reset_index(drop=True)
-    runs = build_runs(df, cfg)
+    runs = build_runs(df, cfg, with_automorph=args.with_automorph)
     miss = missing_by_label(df, label)
     if len(miss):
         print("AutoMorph AVR missing, share by label:", miss.round(3).to_dict(),
               "(a big gap means 'missing' carries label information; models impute first)")
+        if not args.with_automorph:
+            print("AutoMorph models skipped (see scripts/analyze_automorph.py); --with-automorph to include them")
     out_dir = Path(cfg.paths.output_dir) / "tabular"
     out_dir.mkdir(parents=True, exist_ok=True)
 

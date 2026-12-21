@@ -73,7 +73,7 @@ Prasad et al. (2024, *Diagnostics* 14(9):928) used 529 subjects with private, op
 - 5-fold cross-validation for the tabular models
 - quantitative explainability: attention shares over 905 images, a randomisation sanity check, occlusion with matched controls, and a vessel dose-response test
 
-**Not yet reproduced:** artery and vein separation, and the calibre measures CRAE, CRVE and AVR, which are the paper's key vessel features (planned with AutoMorph). The numbers are not directly comparable: different data, a different label, and a different metric.
+**Partly reproduced:** the paper's key vessel features, the artery and vein calibres CRAE, CRVE and AVR, measured here with AutoMorph on a subsample. The lower artery-to-vein ratio in hypertension replicates, but here it comes from wider veins, while the paper found narrower arteries. The numbers are not directly comparable: different data, a different label, and a different metric.
 
 ## Why you can trust it
 
@@ -146,7 +146,7 @@ Data and model outputs are not in the repository.
 - **Limited external validation.** Training and the main results use ODIR-5K. The external test on JSIEC has only 15 positive images, all severe cases (an easier test than ODIR), and JSIEC has no patient IDs, so its confidence intervals resample images.
 - **One training run each.** The image and fusion models were trained once with one seed and selected at different epochs (4 and 10), so the small difference between them is within noise.
 - **Uncalibrated scores.** The outputs are ranking scores, not risk percentages. Negative images average 0.20 and some false positives reach 0.98.
-- **Simple vessel measurements.** The current segmentation does not separate arteries from veins, over-segments heavily diseased retinas and misses fine vessels in dark images.
+- **Simple vessel measurements.** The classical segmentation behind the vessel measurements does not separate arteries from veins (AutoMorph does, but only on the subsample below), over-segments heavily diseased retinas and misses fine vessels in dark images.
 - **Lenient quality check.** Some missed positives are poor-quality images (ring artefacts, haze) that passed it.
 - **AutoMorph on a subsample.** AutoMorph was run on a case-control subsample (all positive patients plus 10 negatives per positive), and its quality filter passed positive images more often than negative ones (89% vs 71%). The calibre results therefore come from complete cases only.
 
@@ -156,7 +156,7 @@ Data and model outputs are not in the repository.
 
 - **Data:** ODIR-5K, from the Peking University International Competition on Ocular Disease Intelligent Recognition (ODIR-2019), via [Kaggle](https://www.kaggle.com/datasets/andrewmvd/ocular-disease-recognition-odir5k). No images are redistributed here; check the dataset's terms before reuse.
 - **Paper:** Prasad et al. (2024), *Diagnostics* 14(9):928.
-- **Tools:** [timm](https://github.com/huggingface/pytorch-image-models), Grad-CAM (Selvaraju et al., 2017; implemented in this repository), [SHAP](https://github.com/shap/shap), [AutoMorph](https://github.com/rmaphoh/AutoMorph) (planned).
+- **Tools:** [timm](https://github.com/huggingface/pytorch-image-models), Grad-CAM (Selvaraju et al., 2017; implemented in this repository), [SHAP](https://github.com/shap/shap), [AutoMorph](https://github.com/rmaphoh/AutoMorph).
 - **Licence:** MIT, see [LICENSE](LICENSE). This covers the code only; ODIR-5K images are not included and keep their own terms.
 
 ## Contact
