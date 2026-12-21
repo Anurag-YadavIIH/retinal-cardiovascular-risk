@@ -38,6 +38,7 @@ How to read this:
 - **Vessel measurements carry some signal.** With only 15 positive test patients the holdout intervals are wide, so cross-validation over all 103 positive patients is the steadier estimate for the tabular models. There, gboost gains +0.101 [+0.035, +0.165] over age and sex, and logreg +0.085 [+0.023, +0.146].
 - **Age does not explain the result.** Positive patients are slightly younger than the rest (56.1 vs 57.9 years), and the age and sex baseline is close to chance.
 - **It is not just a diabetes detector.** The image model's AUROC is 0.78 among diabetic eyes, 0.90 among non-diabetic eyes, and 0.87 after excluding every image with another named disease.
+- **It transfers to another hospital.** On JSIEC (Joint Shantou International Eye Centre, China; open data), without retraining, the image model separates the 15 images of severe hypertensive retinopathy from the other 985 with AUROC 0.816 [0.732, 0.887], from normal eyes with 0.993 [0.973, 1.000], and from look-alike diseases (diabetic retinopathy, vein occlusions, exudates, cotton-wool spots, tortuosity) with 0.810 [0.732, 0.879] ([scripts/external_jsiec.py](scripts/external_jsiec.py)). Retinal vein occlusions score as high as the true cases. Hypertension is the main systemic risk factor for vein occlusion and both show haemorrhages and vessel damage, so the model appears to respond to hypertension-related vascular damage in general rather than to hypertensive retinopathy alone.
 
 ![SHAP summary for the gradient boosting model](docs/figures/shap.png)
 *Which inputs push the vessel model's score up or down. Lower fractal dimension (less complex branching) and higher tortuosity (twistier vessels) push the score up, as does male sex.*
@@ -135,19 +136,19 @@ Data and model outputs are not in the repository.
 
 ## Status and limitations
 
-**Done:** data preparation with a quality check, vessel measurements, tabular models with cross-validation, the EfficientNet-B0 image model, fusion, and quantitative explainability.
+**Done:** external test on JSIEC, data preparation with a quality check, vessel measurements, tabular models with cross-validation, the EfficientNet-B0 image model, fusion, and quantitative explainability.
 
 **Limitations:**
 
 - **The label is hypertensive retinopathy, not blood pressure.** ODIR's "H" is a diagnosis made by looking at the image. These results show the model detects visible retinal damage. They do not show it can predict blood pressure or hypertension in people without visible signs. That needs a dataset with recorded systemic hypertension; the planned open test set is HRDC (CGI 2023 challenge), whose Task 1 labels patients with hypertension.
 - **Few positive cases.** 103 positive patients in total and 15 in the test set, so confidence intervals are wide.
-- **One dataset, no external validation.** All results come from ODIR-5K.
+- **Limited external validation.** Training and the main results use ODIR-5K. The external test on JSIEC has only 15 positive images, all severe cases (an easier test than ODIR), and JSIEC has no patient IDs, so its confidence intervals resample images.
 - **One training run each.** The image and fusion models were trained once with one seed and selected at different epochs (4 and 10), so the small difference between them is within noise.
 - **Uncalibrated scores.** The outputs are ranking scores, not risk percentages. Negative images average 0.20 and some false positives reach 0.98.
 - **Simple vessel measurements.** The current segmentation does not separate arteries from veins, over-segments heavily diseased retinas and misses fine vessels in dark images.
 - **Lenient quality check.** Some missed positives are poor-quality images (ring artefacts, haze) that passed it.
 
-**Not done yet:** AutoMorph artery and vein calibres (CRAE, CRVE, AVR), DINOv2 and RETFound backbones (code present, not yet evaluated), multi-seed runs, probability calibration, the demo, and external validation on open datasets (HRDC for systemic hypertension and hypertensive retinopathy, JSIEC for severe hypertensive retinopathy).
+**Not done yet:** AutoMorph artery and vein calibres (CRAE, CRVE, AVR), DINOv2 and RETFound backbones (code present, not yet evaluated), multi-seed runs, probability calibration, the demo, and external validation with a systemic hypertension label (HRDC, open data).
 
 ## Data, credits and licence
 
