@@ -24,8 +24,16 @@ def main():
     ap.add_argument("--config", default="configs/default.yaml")
     ap.add_argument("--fusion", action="store_true", help="use image + tabular biomarkers")
     ap.add_argument("--run-name", default=None)
+    ap.add_argument("--seed", type=int, default=None,
+                    help="override the config seed; the run name gets a _seed<k> suffix")
+    ap.add_argument("--epochs", type=int, default=None, help="override train.epochs")
     args = ap.parse_args()
     cfg = load_config(args.config)
+    # Config attribute access returns copies of nested dicts, so set through the keys.
+    if args.seed is not None:
+        cfg["seed"] = args.seed
+    if args.epochs is not None:
+        cfg["train"]["epochs"] = args.epochs
     seed_everything(cfg.seed)
     device = get_device(cfg.train.device)
     label = cfg.data.label
@@ -64,6 +72,8 @@ def main():
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=cfg.train.epochs)
 
     run = args.run_name or f"{m.backbone.split('.')[0]}_{'fusion' if args.fusion else 'image'}_{label}"
+    if args.seed is not None and not args.run_name:
+        run += f"_seed{args.seed}"
     out_dir = Path(cfg.paths.output_dir) / run
     out_dir.mkdir(parents=True, exist_ok=True)
     print(f"device {device}" + (f" ({torch.cuda.get_device_name(0)})" if device.type == "cuda" else "")
