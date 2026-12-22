@@ -65,6 +65,13 @@ Heatmaps are easy to show and easy to over-read, so I tested them over all 905 t
 ![Average Grad-CAM heatmaps](docs/figures/mean_cam.png)
 *Average heatmaps in the model's input frame. True positives concentrate in a compact zone below the centre; false positives share it but more diffusely.*
 
+## Demo
+
+A local Gradio app ([app/app.py](app/app.py)) scores an uploaded fundus photograph on the CPU in under a second once loaded. It shows a calibrated probability, how that compares with the average training image ("about N times the average"), a lower, typical or higher band with cut-offs chosen on validation data, a Grad-CAM overlay and a fixed disclaimer. Calibrated probabilities are low for everyone because only 3% of training images are positive, so the app talks about relative risk, never a diagnosis. The three examples are JSIEC images (credited in [app/examples/SOURCE.md](app/examples/SOURCE.md)). The central vein occlusion example lands in the same band as true hypertensive retinopathy, which is the specificity limit seen in the external test.
+
+![Demo screenshot](docs/figures/demo.png)
+*The demo on a JSIEC image of severe hypertensive retinopathy.*
+
 ## Relation to Prasad et al. 2024
 
 Prasad et al. (2024, *Diagnostics* 14(9):928) used 529 subjects with private, optic-disc-centred images. Their pipeline measured vessel calibres by zone, separated arteries from veins, and trained an EfficientNet-B0 classifier, reporting about 86 to 88% accuracy on 66 validation images and 85% for a combined rule.
@@ -84,7 +91,7 @@ Prasad et al. (2024, *Diagnostics* 14(9):928) used 529 subjects with private, op
 
 ## Why you can trust it
 
-Every model goes through one evaluation function ([src/retinavasc/metrics.py](src/retinavasc/metrics.py)), with image-level AUROC, a patient-cluster bootstrap and patient-level AUROC. Model comparisons use a paired bootstrap on the same resampled patients. Splits are stratified and grouped by patient in plain NumPy ([src/retinavasc/data/odir.py](src/retinavasc/data/odir.py)), so they come out identical across scikit-learn versions. The image checkpoint is chosen on validation data only. There are 28 unit tests (`python -m pytest -q`). Training is seeded; rerunning the image model reproduced the same validation scores to four decimals.
+Every model goes through one evaluation function ([src/retinavasc/metrics.py](src/retinavasc/metrics.py)), with image-level AUROC, a patient-cluster bootstrap and patient-level AUROC. Model comparisons use a paired bootstrap on the same resampled patients. Splits are stratified and grouped by patient in plain NumPy ([src/retinavasc/data/odir.py](src/retinavasc/data/odir.py)), so they come out identical across scikit-learn versions. The image checkpoint is chosen on validation data only. There are 31 unit tests (`python -m pytest -q`). Training is seeded; rerunning the image model reproduced the same validation scores to four decimals.
 
 ## Worth a closer look
 
@@ -102,7 +109,7 @@ conda activate retina310
 pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu118
 pip install -r requirements.txt
 pip install -e .
-python -m pytest -q                          # 19 tests
+python -m pytest -q                          # 31 tests
 ```
 
 **Get the data.** Download ODIR-5K from Kaggle (`kaggle datasets download -d andrewmvd/ocular-disease-recognition-odir5k --unzip`) and point `paths:` in [configs/default.yaml](configs/default.yaml) at `full_df.csv` and `preprocessed_images/`.
@@ -121,6 +128,8 @@ python scripts/evaluate.py --checkpoint outputs/efficientnet_b0_image_H/best.pt 
 python scripts/compare.py                    # results table, paired against age_sex_only, and the AND rule
 python scripts/explain.py --checkpoint outputs/efficientnet_b0_image_H/best.pt   # about 15 min
 python scripts/make_figures.py               # ROC figure and Grad-CAM figures into docs/figures/
+python scripts/calibrate.py                  # Platt calibration on val, used by the demo
+python app/app.py                            # demo at http://127.0.0.1:7860
 ```
 
 If CUDA runs out of memory, set `train.batch_size: 16`. On Windows with limited RAM, keep `train.num_workers` at 2 or lower.
@@ -138,7 +147,8 @@ If CUDA runs out of memory, set `train.batch_size: 16`. On Windows with limited 
 | [src/retinavasc/biomarkers/](src/retinavasc/biomarkers/) | vessel segmentation and measurements, Knudtson calibre formulas, AutoMorph loader |
 | [src/retinavasc/models/](src/retinavasc/models/) | timm backbones, image and fusion classifiers |
 | [src/retinavasc/explain/](src/retinavasc/explain/) | Grad-CAM, SHAP, attention and occlusion analysis |
-| [src/retinavasc/app/](src/retinavasc/app/) | Gradio demo (not yet finished) |
+| [app/](app/) | Gradio demo and three JSIEC example images |
+| [src/retinavasc/app/](src/retinavasc/app/) | risk wording and bands used by the demo |
 | [tests/](tests/) | unit tests |
 | [BUILD_GUIDE.md](BUILD_GUIDE.md) | the phase-by-phase build plan |
 
@@ -146,7 +156,7 @@ Data and model outputs are not in the repository.
 
 ## Status and limitations
 
-**Done:** AutoMorph artery and vein calibres (CRAE, CRVE, AVR, zone B), external test on JSIEC, data preparation with a quality check, vessel measurements, tabular models with cross-validation, the EfficientNet-B0 image model, fusion, quantitative explainability, the paper's AND-rule baseline, and probability calibration.
+**Done:** AutoMorph artery and vein calibres (CRAE, CRVE, AVR, zone B), external test on JSIEC, data preparation with a quality check, vessel measurements, tabular models with cross-validation, the EfficientNet-B0 image model, fusion, quantitative explainability, the paper's AND-rule baseline, probability calibration, and a local demo.
 
 **Limitations:**
 
@@ -159,7 +169,7 @@ Data and model outputs are not in the repository.
 - **Lenient quality check.** Some missed positives are poor-quality images (ring artefacts, haze) that passed it.
 - **AutoMorph on a subsample.** AutoMorph was run on a case-control subsample (all positive patients plus 10 negatives per positive), and its quality filter passed positive images more often than negative ones (89% vs 71%). The calibre results therefore come from complete cases only.
 
-**Not done yet:** DINOv2 and RETFound backbones (code present, not yet evaluated), multi-seed runs, the demo, and external validation with a systemic hypertension label (HRDC, open data).
+**Not done yet:** DINOv2 and RETFound backbones (code present, not yet evaluated), multi-seed runs, a hosted demo, and external validation with a systemic hypertension label (HRDC, open data).
 
 ## Data, credits and licence
 

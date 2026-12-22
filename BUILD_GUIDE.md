@@ -133,10 +133,11 @@ The fusion model concatenates the image embedding with standardised biomarkers (
 ## Phase 8 · Demo (week 8)
 
 ```bash
-python scripts/run_demo.py --checkpoint outputs/efficientnet_b0_image_H/best.pt
+python scripts/calibrate.py   # once, writes calibrator.json
+python app/app.py
 ```
 
-Open http://127.0.0.1:7860, upload a fundus image, and see the quality check, risk score, Grad-CAM and vessel map. To publish, create a Hugging Face Space (Gradio SDK), add an `app.py` that calls `build_demo(...).launch()`, plus `requirements.txt` and the checkpoint (use Git LFS). Keep the disclaimer visible.
+Open http://127.0.0.1:7860, upload a fundus image, and see the calibrated risk, band and Grad-CAM. To publish, create a Hugging Face Space (Gradio SDK), point it at `app/app.py`, plus `requirements.txt` and the checkpoint (use Git LFS). Keep the disclaimer visible.
 
 ✅ **Checkpoint:** a working local demo (and optionally a public Space link).
 

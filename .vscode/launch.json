@@ -42,7 +42,7 @@
     {
       "name": "Gradio demo",
       "type": "debugpy", "request": "launch",
-      "program": "${workspaceFolder}/scripts/run_demo.py",
+      "program": "${workspaceFolder}/app/app.py",
       "args": ["--config", "configs/default.yaml"],
       "console": "integratedTerminal", "cwd": "${workspaceFolder}",
       "env": { "PYTHONPATH": "${workspaceFolder}/src" }
