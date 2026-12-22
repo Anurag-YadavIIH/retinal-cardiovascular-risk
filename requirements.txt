@@ -23,6 +23,11 @@ grad-cam>=1.5
 shap>=0.45
 gradio>=4.0
 
+# In-browser demo: only needed by scripts/export_onnx.py
+onnx>=1.16
+onnxruntime>=1.18
+ml_dtypes<0.6  # onnx dependency; 0.7 needs numpy 2 and would upgrade numpy 1.26
+
 # Data download + dev
 kaggle>=1.6
 pytest>=8.0

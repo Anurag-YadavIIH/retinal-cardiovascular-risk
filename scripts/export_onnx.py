@@ -82,6 +82,11 @@ def main():
     ap.add_argument("--size", type=int, default=224)
     ap.add_argument("--examples", default="app/examples", help="real photos used in the checks")
     args = ap.parse_args()
+    try:  # before any work: torch.onnx.export needs onnx, the final check needs onnxruntime
+        import onnx  # noqa: F401
+        import onnxruntime as ort
+    except ImportError as e:
+        raise SystemExit(f"Missing package: {e.name}. Run: pip install onnx onnxruntime \"ml_dtypes<0.6\"")
 
     clf = load_classifier(Path(args.checkpoint))
     web = WebModel(clf, args.size).eval()
@@ -108,8 +113,6 @@ def main():
     torch.onnx.export(web, x[:1], out, input_names=["image"], output_names=["prob", "cam"],
                       dynamic_axes={"image": {0: "n"}, "prob": {0: "n"}, "cam": {0: "n"}},
                       opset_version=17, dynamo=False)
-    import onnxruntime as ort
-
     sess = ort.InferenceSession(str(out), providers=["CPUExecutionProvider"])
     p_ort, cam_ort = sess.run(None, {"image": x.numpy()})
     print(f"ONNX Runtime vs PyTorch: prob {np.abs(p_ort - p_web).max():.2e}, cam {np.abs(cam_ort - cam_web).max():.2e}")
