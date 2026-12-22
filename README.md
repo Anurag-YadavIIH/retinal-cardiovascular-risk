@@ -81,6 +81,8 @@ Heatmaps are easy to show and easy to over-read, so I tested them over all 905 t
 
 The page shows a calibrated probability, how that compares with the average training image ("about N times the average"), a lower, typical or higher band with cut-offs chosen on validation data, a Grad-CAM overlay and a fixed disclaimer. Calibrated probabilities are low for everyone because only 3% of training images are positive, so the demo talks about relative risk, never a diagnosis. The three examples are JSIEC images (credited in [app/examples/SOURCE.md](app/examples/SOURCE.md)). The central vein occlusion example lands in the same band as true hypertensive retinopathy, which is the specificity limit seen in the external test.
 
+**No fundus photo to hand?** Use the three example buttons on the page, or download the open [JSIEC set of 1,000 labelled fundus images](https://zenodo.org/records/3477553) (403 MB) and try photos from different disease folders. None of them were used for training. The demo expects a colour fundus photograph; an ordinary photo of an eye will still get a score, but it means nothing.
+
 ![In-browser demo](docs/figures/web_demo.png)
 *The in-browser demo on a JSIEC image of severe hypertensive retinopathy.*
 
