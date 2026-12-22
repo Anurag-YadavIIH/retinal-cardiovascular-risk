@@ -82,7 +82,7 @@
     <h2>About the model</h2>
     <table>
       <tr><th>Trained on</th><td>ODIR-5K (public), 6,304 photos from 3,330 patients; label = hypertensive retinopathy diagnosed from the photo.</td></tr>
-      <tr><th>Held-out test</th><td>AUROC 0.843 [95% CI 0.727 to 0.936] on 905 photos from 476 patients, against 0.509 for an age and sex baseline.</td></tr>
+      <tr><th>Held-out test</th><td>AUROC 0.843 [95% CI 0.727 to 0.936] on 905 photos from 476 patients, against 0.509 for an age and sex baseline. This is the first of three training runs; the other two scored 0.757 and 0.737, so single runs vary with only 15 positive test patients.</td></tr>
       <tr><th>Another hospital</th><td>JSIEC, not retrained: 0.993 against normal eyes, but 0.689 against look-alike diseases.
         Retinal vein occlusion scores as high as hypertensive retinopathy.</td></tr>
       <tr><th>Probabilities</th><td>Platt-calibrated on the validation split. Only 3% of training photos are positive,
