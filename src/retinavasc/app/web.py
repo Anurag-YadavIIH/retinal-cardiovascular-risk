@@ -1,4 +1,4 @@
-"""RetinaVasc demo UI, shared by the local app (app/app.py) and the Hugging Face Space.
+"""RetinaVasc demo UI, used by the local app (app/app.py). The hosted demo is docs/web.
 
 Upload a fundus photo, get a calibrated score, how it compares with the training data,
 and a Grad-CAM map. Research demo only: the wording rules and band cut-offs live in risk.py.
@@ -6,6 +6,7 @@ and a Grad-CAM map. Research demo only: the wording rules and band cut-offs live
 from __future__ import annotations
 
 import json
+import threading
 import time
 from pathlib import Path
 
@@ -31,8 +32,6 @@ EXAMPLE_LABELS = {  # open JSIEC images (not ODIR), class as labelled by JSIEC
 DISPLAY = 448  # size of the Grad-CAM picture shown
 PRIVACY_LOCAL = ("The demo runs only on this computer; Gradio's temporary copies of uploaded photos are "
                  "deleted after an hour.")
-PRIVACY_HOSTED = ("Uploaded photos are processed on this Hugging Face Space and not kept by the app; Gradio's "
-                  "temporary copies are deleted after an hour. Do not upload photos that identify a person.")
 
 
 class Scorer:
@@ -41,19 +40,21 @@ class Scorer:
 
     def __init__(self, checkpoint: Path, calibrator: Path, backbone: str = "efficientnet_b0",
                  dropout: float = 0.2, image_size: int = 224):
-        torch.set_grad_enabled(True)  # Grad-CAM needs gradients; nothing is trained
         ckpt = torch.load(checkpoint, map_location="cpu", weights_only=False)
         self.model = ImageClassifier(backbone, False, dropout)
         self.model.load_state_dict(ckpt["model"])
         self.model.eval()
         self.cam = BatchGradCAM(self.model)
+        self._lock = threading.Lock()  # Grad-CAM keeps state on one object; Gradio events can overlap
         self.tf = build_transforms(image_size, train=False)
         self.calibrator = from_dict(json.loads(Path(calibrator).read_text()))
 
     def __call__(self, rgb: np.ndarray) -> dict:
         t0 = time.perf_counter()
         crop = crop_to_fundus(rgb)
-        cam, prob = self.cam(self.tf(crop).unsqueeze(0))
+        x = self.tf(crop).unsqueeze(0)
+        with self._lock:
+            cam, prob = self.cam(x)
         p_raw = float(prob[0])
         p_cal = float(self.calibrator.predict(np.array([p_raw]))[0])
         seconds = time.perf_counter() - t0
@@ -80,7 +81,7 @@ def result_markdown(r: dict) -> str:
     )
 
 
-def build_app(scorer: Scorer, examples_dir: Path, preload: Path | None = None, hosted: bool = False) -> gr.Blocks:
+def build_app(scorer: Scorer, examples_dir: Path, preload: Path | None = None) -> gr.Blocks:
     def analyse(img):
         if img is None:
             return "Upload a colour fundus photograph, or pick an example below.", None
@@ -103,7 +104,7 @@ def build_app(scorer: Scorer, examples_dir: Path, preload: Path | None = None, h
                     cache_examples=False, run_on_click=True)
         gr.Markdown("Grad-CAM is coarse (a 7 x 7 grid, smoothed) and shows where the score came from, not what "
                     "the model saw. Example photos: JSIEC 1000 fundus images (Zenodo 3477553), not used for "
-                    "training. " + (PRIVACY_HOSTED if hosted else PRIVACY_LOCAL))
+                    "training. " + PRIVACY_LOCAL)
         btn.click(analyse, inputs=img, outputs=[out_text, out_cam])
         if preload is not None:
             demo.load(lambda: (str(preload), *analyse(cv2.cvtColor(cv2.imread(str(preload)), cv2.COLOR_BGR2RGB))),

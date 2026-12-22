@@ -22,13 +22,16 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+import cv2
 import numpy as np
 import torch
 import torch.nn.functional as F
 from torch import nn
 
+from retinavasc.data.dataset import build_transforms
 from retinavasc.explain.analysis import BatchGradCAM
 from retinavasc.models.classifier import ImageClassifier
+from retinavasc.preprocessing.fundus import crop_to_fundus
 
 
 class WebModel(nn.Module):
@@ -77,11 +80,18 @@ def main():
     ap.add_argument("--checkpoint", default="outputs/efficientnet_b0_image_H/best.pt")
     ap.add_argument("--out", default="docs/web/retinavasc_b0.onnx")
     ap.add_argument("--size", type=int, default=224)
+    ap.add_argument("--examples", default="app/examples", help="real photos used in the checks")
     args = ap.parse_args()
 
     clf = load_classifier(Path(args.checkpoint))
     web = WebModel(clf, args.size).eval()
-    x = torch.randn(3, 3, args.size, args.size)
+    # Check on noise and on the real example photos, preprocessed as in evaluation.
+    tf = build_transforms(args.size, train=False)
+    photos = sorted(Path(args.examples).glob("*.jpg"))
+    if not photos:
+        raise SystemExit(f"No example photos in {args.examples}")
+    real = [tf(crop_to_fundus(cv2.cvtColor(cv2.imread(str(p)), cv2.COLOR_BGR2RGB))) for p in photos]
+    x = torch.cat([torch.randn(3, 3, args.size, args.size), torch.stack(real)])
 
     # 1. The closed form matches the PyTorch model and BatchGradCAM.
     with torch.no_grad():
@@ -104,6 +114,8 @@ def main():
     p_ort, cam_ort = sess.run(None, {"image": x.numpy()})
     print(f"ONNX Runtime vs PyTorch: prob {np.abs(p_ort - p_web).max():.2e}, cam {np.abs(cam_ort - cam_web).max():.2e}")
     assert np.abs(p_ort - p_web).max() < 1e-4 and np.abs(cam_ort - cam_web).max() < 1e-3
+    for p, v in zip(photos, p_ort[3:]):
+        print(f"  {p.stem}: {v:.3f}")
     print(f"Saved {out} ({out.stat().st_size / 2**20:.1f} MB)")
 
 

@@ -1,6 +1,6 @@
 """RetinaVasc demo (local, CPU only): upload a fundus photo, get a calibrated score,
 how it compares with the training data, and a Grad-CAM map. The UI is in
-src/retinavasc/app/web.py, shared with the hosted Hugging Face Space.
+src/retinavasc/app/web.py; the hosted in-browser demo is docs/web.
 
 Run from the repository root:
     python app/app.py                      # then open http://127.0.0.1:7860

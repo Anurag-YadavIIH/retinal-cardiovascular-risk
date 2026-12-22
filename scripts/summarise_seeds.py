@@ -6,6 +6,8 @@ evaluate.py) and reports, on the same 905 test images:
   * mean and range across seeds for each model
   * the paired fusion minus image difference for each seed
   * a seed ensemble per model (mean of the runs' probabilities)
+  * the paired gain of every run and ensemble over the age and sex baseline
+    (outputs/tabular/holdout_predictions.csv, written by train_tabular.py)
 The config seed (42) is the original run; extra seeds come from train.py --seed k.
 """
 import argparse
@@ -18,7 +20,7 @@ import pandas as pd
 from retinavasc.config import load_config
 from retinavasc.metrics import evaluate_predictions, paired_auroc_diff
 
-KEY = ["patient_id", "eye"]
+KEY = ["image_path"]
 
 
 def find_runs(out_dir: Path, kind: str, label: str, base_seed: int) -> dict[int, Path]:
@@ -34,7 +36,7 @@ def find_runs(out_dir: Path, kind: str, label: str, base_seed: int) -> dict[int,
 
 def load_probs(run_dir: Path, label: str) -> pd.DataFrame:
     df = pd.read_csv(run_dir / "test_predictions.csv")
-    return df[KEY + [label, "prob"]].sort_values(KEY).reset_index(drop=True)
+    return df[KEY + ["patient_id", label, "prob"]].sort_values(KEY).reset_index(drop=True)
 
 
 def main():
@@ -93,6 +95,22 @@ def main():
         d, lo, hi, share = paired_auroc_diff(y, ens["fusion"], ens["image"], pid)
         print(f"  fusion minus image ensemble: {d:+.3f} [{lo:+.3f}, {hi:+.3f}]  share <= 0: {share:.2f}")
         out["ensemble"]["fusion_minus_image"] = {"diff": d, "ci": [lo, hi], "share_le_0": share}
+
+    base_csv = out_dir / "tabular" / "holdout_predictions.csv"
+    if base_csv.exists():
+        base = pd.read_csv(base_csv).sort_values(KEY).reset_index(drop=True)
+        if not base[KEY].equals(ref[KEY]):
+            raise SystemExit("holdout_predictions.csv covers different test images")
+        out["gain_over_age_sex"] = []
+        print("\nPaired gain over age and sex:")
+        rows = [(k, str(s), df["prob"]) for k in probs for s, df in sorted(probs[k].items())]
+        rows += [(k, "ensemble", p) for k, p in ens.items()]
+        for kind, name, p in rows:
+            d, lo, hi, share = paired_auroc_diff(y, p, base["p_age_sex_only"], pid)
+            print(f"  {kind:7s} {name:>8s}: {d:+.3f} [{lo:+.3f}, {hi:+.3f}]")
+            out["gain_over_age_sex"].append({"model": kind, "run": name, "diff": d, "ci": [lo, hi], "share_le_0": share})
+    else:
+        print(f"\n[warn] {base_csv} not found: run train_tabular.py for the gain over age and sex")
 
     (out_dir / "seeds_summary.json").write_text(json.dumps(out, indent=2))
     print(f"\nSaved {out_dir / 'seeds_summary.json'}")

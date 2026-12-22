@@ -103,8 +103,11 @@
 <script>
 (async function () {
   const RV = window.RetinaVasc;
-  const REPO = "https://cdn.jsdelivr.net/gh/Anurag-YadavIIH/retinal-cardiovascular-risk@main/";
-  const RAW = "https://raw.githubusercontent.com/Anurag-YadavIIH/retinal-cardiovascular-risk/main/";
+  // Pinned to the commit that added the model and examples, so later pushes cannot change the live demo.
+  // After re-exporting the ONNX model, commit it, then update this hash.
+  const COMMIT = "a23f69d6d0189448ef51ebfb03c2dda8306847f0";
+  const REPO = `https://cdn.jsdelivr.net/gh/Anurag-YadavIIH/retinal-cardiovascular-risk@${COMMIT}/`;
+  const RAW = `https://raw.githubusercontent.com/Anurag-YadavIIH/retinal-cardiovascular-risk/${COMMIT}/`;
   const MODEL_URLS = ["retinavasc_b0.onnx", REPO + "docs/web/retinavasc_b0.onnx", RAW + "docs/web/retinavasc_b0.onnx"];
   const EXAMPLES = [
     ["jsiec_normal", "Normal"],

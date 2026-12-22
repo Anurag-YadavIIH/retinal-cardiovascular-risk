@@ -10,7 +10,7 @@ An open, reproducible study of whether retinal photographs carry signs of hypert
 
 - **What:** a pipeline that scores retinal fundus photographs for hypertensive retinopathy, using classical vessel measurements, a fine-tuned image model (EfficientNet-B0), and a fusion of the two.
 - **Question:** can the retina show cardiovascular risk factors, and does a deep model add anything beyond age, sex and simple vessel measurements?
-- **Result:** on the same test patients, an age and sex baseline scores AUROC 0.509. The image model scores 0.843 [95% CI 0.727, 0.936] on its first training run, but 0.757 and 0.737 on two more seeds; averaging the three runs gives 0.835 [0.742, 0.923]. Fusing the image with vessel measurements scores 0.793 to 0.857 (three-seed average 0.855), higher than the image model in every seed but never by a clear margin. Vessel measurements alone reach 0.63 to 0.65 in 5-fold cross-validation.
+- **Result:** on the same test patients, an age and sex baseline scores AUROC 0.509. The image model scores 0.843 [95% CI 0.727, 0.936] on its first training run, but 0.757 and 0.737 on two more seeds; averaging the three runs' probabilities (a seed ensemble) gives 0.835 [0.742, 0.923]. Fusing the image with vessel measurements scores 0.793 to 0.857 (seed ensemble 0.855), higher than the image model in every seed but never by a clear margin. Vessel measurements alone reach 0.63 to 0.65 in 5-fold cross-validation.
 - **How:** patient-grouped splits (both eyes of a person stay together), confidence intervals from a patient-level bootstrap, paired comparisons on identical test patients, and explanations that are tested rather than only shown.
 - **Built with:** Python, PyTorch, timm, scikit-learn, OpenCV, SHAP, Grad-CAM, ONNX Runtime Web, Gradio, pytest.
 
@@ -35,7 +35,7 @@ All models are scored on the same held-out test set: 905 images from 476 patient
 
 The image and fusion rows are the first training run (seed 42), the one used for explainability, the external test and the demo. Two more seeds of each ([scripts/summarise_seeds.py](scripts/summarise_seeds.py)):
 
-| Model | Seed 42 | Seed 1 | Seed 2 | Mean | Average of the 3 runs [95% CI] | Its gain over age and sex |
+| Model | Seed 42 | Seed 1 | Seed 2 | Mean of the 3 AUROCs | Seed ensemble (mean probability) [95% CI] | Ensemble gain over age and sex |
 | --- | --- | --- | --- | --- | --- | --- |
 | Image model | 0.843 | 0.757 | 0.737 | 0.779 | 0.835 [0.742, 0.923] | +0.329 [+0.136, +0.521] |
 | Fusion | 0.857 | 0.838 | 0.793 | 0.830 | 0.855 [0.761, 0.932] | +0.348 [+0.153, +0.537] |
@@ -43,8 +43,8 @@ The image and fusion rows are the first training run (seed 42), the one used for
 How to read this:
 
 - **The image model beats the vessel models** on the same patients: +0.200 [+0.077, +0.300] over gboost. Against biomarkers_only the gain is +0.162 [-0.006, +0.319], likely real but not conclusive with 15 positive patients.
-- **Single training runs vary a lot.** With 15 positive patients in both validation and test, the epoch picked on validation ranges from 1 to 10 and test AUROC moves by about 0.1 between seeds. Every fusion run beats age and sex clearly; for the image model, two of three runs do, and the third gains +0.232 [-0.023, +0.473]. Averaging runs is steadier than any single run.
-- **Fusion is a little higher and steadier, but not clearly better.** It beats the image model in all three seeds (+0.013, +0.081 and +0.056 on paired comparisons), and its three-run average beats the image model's by +0.019 [-0.032, +0.075]. No single difference has an interval that excludes zero, so the four classical vessel measurements add at most a little to what the image model sees.
+- **Single training runs vary a lot.** With 15 positive patients in both validation and test, the epoch picked on validation ranges from 1 to 10 and test AUROC spans 0.107 across seeds for the image model and 0.064 for fusion. Every fusion run beats age and sex clearly; for the image model, two of three runs do, and the third gains +0.232 [-0.023, +0.473].
+- **Fusion is a little higher and steadier, but not clearly better.** It beats the image model in all three seeds (+0.013, +0.081 and +0.056 on paired comparisons), and its seed ensemble scores above the image model's by +0.019 [-0.032, +0.075]. No single difference has an interval that excludes zero, so the four classical vessel measurements add at most a little to what the image model sees.
 - **The paper's AND rule loses most positives.** Prasad et al. flag risk only when both the vessel model and the image model say so. With each threshold chosen on the validation split (and the vessel model refit on the training split only), the rule catches 4 of 30 positive test images: sensitivity 0.133 [0.000, 0.312], specificity 0.976 [0.965, 0.987]. Its accuracy of 0.948 looks better than the paper's 85% only because 97% of test images are negative; balanced accuracy is 0.555, against 0.777 for the image model alone at its own threshold. Averaging the two models' ranked scores instead gives AUROC 0.788 [0.681, 0.889], below the image model by -0.056 [-0.103, -0.012]. An AND rule can catch no more positives than the weaker of its two models, and here the vessel model alone catches the same 4 of 30 ([scripts/compare.py](scripts/compare.py)).
 - **Vessel measurements carry some signal.** With only 15 positive test patients the holdout intervals are wide, so cross-validation over all 103 positive patients is the steadier estimate for the tabular models. There, gboost gains +0.101 [+0.035, +0.165] over age and sex, and logreg +0.085 [+0.023, +0.146].
 - **Artery and vein calibres point the expected way.** On the 741 patients with usable AutoMorph artery and vein measurements (zone B), the artery-to-vein ratio is lower in eyes with hypertensive retinopathy (AUROC 0.626 [0.574, 0.679]). The three calibre features together (the ratio plus artery and vein calibres scaled to disc size) reach 0.635 [0.576, 0.697] in 5-fold cross-validation, +0.131 [+0.041, +0.224] over age and sex. The lower ratio comes from wider veins rather than narrower arteries, unlike Prasad et al.
@@ -105,7 +105,7 @@ Prasad et al. (2024, *Diagnostics* 14(9):928) used 529 subjects with private, op
 
 ## Why you can trust it
 
-Every model goes through one evaluation function ([src/retinavasc/metrics.py](src/retinavasc/metrics.py)), with image-level AUROC, a patient-cluster bootstrap and patient-level AUROC. Model comparisons use a paired bootstrap on the same resampled patients. Splits are stratified and grouped by patient in plain NumPy ([src/retinavasc/data/odir.py](src/retinavasc/data/odir.py)), so they come out identical across scikit-learn versions. The image checkpoint is chosen on validation data only. There are 38 unit tests (`python -m pytest -q`). Training is seeded; rerunning the image model reproduced the same validation scores to four decimals.
+Every model goes through one evaluation function ([src/retinavasc/metrics.py](src/retinavasc/metrics.py)), with image-level AUROC, a patient-cluster bootstrap and patient-level AUROC. Model comparisons use a paired bootstrap on the same resampled patients. Splits are stratified and grouped by patient in plain NumPy ([src/retinavasc/data/odir.py](src/retinavasc/data/odir.py)), so they come out identical across scikit-learn versions. The image checkpoint is chosen on validation data only. There are 37 unit tests (`python -m pytest -q`). Training is seeded; rerunning the image model reproduced the same validation scores to four decimals.
 
 ## Worth a closer look
 
@@ -123,7 +123,7 @@ conda activate retina310
 pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu118
 pip install -r requirements.txt
 pip install -e .
-python -m pytest -q                          # 38 tests
+python -m pytest -q                          # 37 tests
 ```
 
 **Get the data.** Download ODIR-5K from Kaggle (`kaggle datasets download -d andrewmvd/ocular-disease-recognition-odir5k --unzip`) and point `paths:` in [configs/default.yaml](configs/default.yaml) at `full_df.csv` and `preprocessed_images/`.
@@ -137,7 +137,7 @@ python scripts/train_tabular.py --shap       # tabular models, holdout and 5-fol
 python scripts/train.py                      # image model, about 13 min on a GTX 1050
 python scripts/train.py --fusion             # fusion model
 python scripts/train.py --seed 1             # more seeds (also with --fusion); then evaluate.py on each
-python scripts/summarise_seeds.py            # seed table, paired fusion vs image, seed averages
+python scripts/summarise_seeds.py            # seed table, fusion vs image, seed ensembles, gain over age and sex
 python scripts/evaluate.py --checkpoint outputs/efficientnet_b0_image_H/best.pt
 python scripts/evaluate.py --checkpoint outputs/efficientnet_b0_fusion_H/best.pt
 python scripts/evaluate.py --checkpoint outputs/efficientnet_b0_image_H/best.pt --split val   # for the AND-rule thresholds
